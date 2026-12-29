@@ -81,7 +81,7 @@ impl App {
             let pos = pos2(place.min.x + 10.0, place.center().y);
             menu::paint_text(ui.painter(), pos, name, self.theme.text, underline);
             anchors.push(place);
-            if hovered && (pressed && was_open != Some(index) || open.is_some() && !is_open) {
+            if hovered && pressed && was_open != Some(index) {
                 self.open_bar_menu(index, false);
             }
         }

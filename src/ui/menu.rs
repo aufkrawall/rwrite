@@ -2,7 +2,7 @@
 
 use egui::{
     Align2, Area, Context, FontFamily, FontId, Id, Key, Order, Painter, Pos2, Rect, Sense, Stroke,
-    StrokeKind, Ui, pos2, vec2,
+    StrokeKind, pos2, vec2,
 };
 
 use super::{
@@ -17,6 +17,10 @@ const SEPARATOR: f32 = 7.0;
 const PADDING: f32 = 4.0;
 /// For the symbol or the check mark.
 const LEFT: f32 = 38.0;
+/// Seconds until an entry opens its menu.
+const OPEN_DELAY: f64 = 0.1;
+/// Seconds that the way to an open menu may take across other entries.
+const AIM_TIME: f64 = 0.2;
 
 /// An entry leads to a choice of the type `T` or to another menu.
 pub enum Entry<T> {
@@ -114,7 +118,40 @@ pub struct Path {
     pub keyboard: bool,
     /// When the mouse came to an entry with another menu.
     waiting: Option<(usize, usize, f64)>,
+    aim: Option<Aim>,
+    /// Where the open menus are.
+    places: Vec<Rect>,
     scroll: Vec<f32>,
+}
+
+/// The way of the mouse from an entry to its open menu.
+#[derive(Clone, Copy, Debug)]
+struct Aim {
+    level: usize,
+    /// Where the mouse was last on the entry.
+    from: Pos2,
+    /// When it came to another entry.
+    left: Option<f64>,
+}
+
+impl Aim {
+    /// Whether the mouse is between the entry and the near side of the menu.
+    fn leads_to(&self, menu: Rect, pos: Pos2) -> bool {
+        // Allows for steps of single pixels.
+        const SLACK: f32 = 4.0;
+        let (way, distance) = if self.from.x < menu.center().x {
+            (pos.x - self.from.x, menu.min.x - self.from.x)
+        } else {
+            (self.from.x - pos.x, self.from.x - menu.max.x)
+        };
+        if way < 0.0 {
+            return false;
+        }
+        let part = ((way + SLACK) / (distance.max(0.0) + SLACK)).min(1.0);
+        let top = self.from.y + (menu.min.y - self.from.y) * part;
+        let bottom = self.from.y + (menu.max.y - self.from.y) * part;
+        (top..=bottom).contains(&pos.y)
+    }
 }
 
 impl Path {
@@ -130,6 +167,14 @@ impl Path {
             ..Self::default()
         }
     }
+}
+
+/// Whether the mouse has moved in this frame. A resting one must not disturb the keyboard.
+pub fn pointer_moved(context: &Context) -> bool {
+    context.input(|input| {
+        let is_move = |event: &egui::Event| matches!(event, egui::Event::PointerMoved(_));
+        input.events.iter().any(is_move)
+    })
 }
 
 pub enum Outcome<T> {
@@ -192,8 +237,8 @@ pub fn show<T: Clone>(
     let mut level = 0;
     let mut current = entries;
     let mut anchor = anchor;
-    let depth = path.marked.len();
-    while level < depth {
+    // The mouse can open and close menus on the way.
+    loop {
         let (rect, row, chosen) = level_ui(context, theme, id, level, anchor, current, path);
         rects.push(rect);
         if let Some(choice) = chosen {
@@ -212,6 +257,9 @@ pub fn show<T: Clone>(
         }
         level += 1;
     }
+    let depth = path.marked.len();
+    path.waiting = path.waiting.filter(|(level, ..)| *level < depth);
+    path.places.clone_from(&rects);
     let pressed_outside = context.input(|input| {
         let position = input.pointer.interact_pos();
         input.pointer.any_pressed()
@@ -383,6 +431,11 @@ fn level_ui<T: Clone>(
         let y = (anchor.min.y - PADDING).min(screen.max.y - height);
         Rect::from_min_size(pos2(x, y.max(screen.min.y)), vec2(size.x, height))
     };
+    // egui only measures a new area at first, and neither shows it nor lets it react to the mouse.
+    // With a second pass, both happen in the same frame.
+    if egui::AreaState::load(context, id).is_none_or(|state| state.size.is_none()) {
+        context.request_discard("new menu");
+    }
     // The area begins where the menu does. Otherwise it would cover what lies above and to the left
     // of it, also the menu that it belongs to.
     Area::new(id)
@@ -401,9 +454,14 @@ fn level_ui<T: Clone>(
             // Long lists, for example of languages, scroll.
             path.scroll.resize(level + 1, 0.0);
             let hidden = size.y - height;
+            let mut moved = pointer_moved(context);
             if 0.0 < hidden && ui.rect_contains_pointer(rect) {
                 let wheel = ui.input(|input| input.smooth_scroll_delta().y);
                 path.scroll[level] -= wheel;
+                if wheel != 0.0 {
+                    path.keyboard = false;
+                    moved = true;
+                }
             }
             if let Some(marked) = path.marked[level].filter(|_| path.keyboard) {
                 let top: f32 = entries[..marked].iter().map(height_of).sum();
@@ -433,6 +491,9 @@ fn level_ui<T: Clone>(
             let clip = rect.shrink2(vec2(0.0, 1.0));
             let painter = painter.with_clip_rect(clip);
             let mut y = rect.min.y + PADDING - path.scroll[level];
+            let mut rows = Vec::new();
+            let mut hovered = None;
+            let mut clicked = false;
             for (index, entry) in entries.iter().enumerate() {
                 let row = Rect::from_min_size(
                     pos2(rect.min.x + PADDING, y),
@@ -451,7 +512,10 @@ fn level_ui<T: Clone>(
                     continue;
                 }
                 let response = ui.interact(row.intersect(clip), id.with(index), Sense::click());
-                mouse(ui, &response, path, level, index, entry);
+                if response.hovered() || response.clicked() {
+                    hovered = Some(index);
+                    clicked = response.clicked();
+                }
                 if response.clicked()
                     && let Entry::Item {
                         enabled: true,
@@ -461,6 +525,12 @@ fn level_ui<T: Clone>(
                 {
                     chosen = Some(choice.clone());
                 }
+                rows.push((index, entry, row));
+            }
+            // Before painting, so that the picture is never behind the mouse.
+            let is_menu = hovered.is_some_and(|index| matches!(entries[index], Entry::Menu { .. }));
+            mouse(context, path, level, hovered, is_menu, clicked, moved);
+            for (index, entry, row) in rows {
                 let marked = path.marked.get(level).copied().flatten() == Some(index);
                 if marked {
                     open_row = Some(row);
@@ -478,54 +548,90 @@ fn level_ui<T: Clone>(
     (rect, open_row, chosen)
 }
 
-fn mouse<T>(
-    ui: &Ui,
-    response: &egui::Response,
+/// Marks the entry below the mouse and opens or closes the menus behind it.
+fn mouse(
+    context: &Context,
     path: &mut Path,
     level: usize,
-    index: usize,
-    entry: &Entry<T>,
+    hovered: Option<usize>,
+    is_menu: bool,
+    clicked: bool,
+    moved: bool,
 ) {
-    let is_moving = ui.input(|input| input.pointer.delta() != egui::Vec2::ZERO);
-    let time = ui.input(|input| input.time);
-    let is_menu = matches!(entry, Entry::Menu { .. });
-    if response.hovered() && is_moving {
+    let Some(index) = hovered else {
+        path.waiting = path.waiting.filter(|(l, ..)| *l != level);
+        return;
+    };
+    let (time, frame_time, pos) = context.input(|input| {
+        let pos = input.pointer.latest_pos().unwrap_or_default();
+        (input.time, f64::from(input.predicted_dt), pos)
+    });
+    let has_open = level + 1 < path.marked.len();
+    let mut open = clicked && is_menu;
+    if moved && !open {
         path.keyboard = false;
-        if path.marked[level] != Some(index) {
-            // A short wait, so that the way to an open menu may cross other entries.
-            if path.marked.len() <= level + 1 {
-                path.marked[level] = Some(index);
+        path.aim = path.aim.filter(|aim| aim.level == level);
+        if has_open && path.marked[level] == Some(index) {
+            // Back on the entry of the open menu. What that menu had opened closes.
+            path.waiting = None;
+            path.marked.truncate(level + 2);
+            path.marked[level + 1] = None;
+            path.aim = Some(Aim {
+                level,
+                from: pos,
+                left: None,
+            });
+            return;
+        }
+        let menu = path.places.get(level + 1).copied();
+        let mut aims_since = None;
+        if has_open
+            && let Some(aim) = &mut path.aim
+            && let Some(menu) = menu
+        {
+            let left = *aim.left.get_or_insert(time);
+            if time - left < AIM_TIME && aim.leads_to(menu, pos) {
+                aims_since = Some(left);
             }
-            if path
-                .waiting
-                .is_none_or(|(l, i, _)| (l, i) != (level, index))
-            {
-                path.waiting = Some((level, index, time));
-            }
-        } else if is_menu && path.marked.len() == level + 1 && path.waiting.is_none() {
+        }
+        if let Some(since) = aims_since {
+            path.waiting = Some((level, index, since));
+        } else if has_open || path.marked[level] != Some(index) {
+            path.marked.truncate(level + 1);
+            path.marked[level] = Some(index);
+            path.waiting = is_menu.then_some((level, index, time));
+            // From one open menu to the next there is no wait.
+            open = has_open && is_menu;
+        } else if is_menu && path.waiting.is_none() {
             path.waiting = Some((level, index, time));
         }
     }
-    let mut open = response.clicked() && is_menu;
     if let Some((l, i, since)) = path.waiting
         && (l, i) == (level, index)
+        && !open
     {
-        if !response.hovered() {
-            path.waiting = None;
-        } else if 0.2 < time - since {
+        let is_aiming = level + 1 < path.marked.len();
+        let rest = since + if is_aiming { AIM_TIME } else { OPEN_DELAY } - time;
+        if rest <= 0.0 {
             path.waiting = None;
             path.marked.truncate(level + 1);
             path.marked[level] = Some(index);
-            open |= is_menu;
+            open = is_menu;
         } else {
-            ui.ctx().request_repaint_after_secs(0.21);
+            // egui wakes up earlier by the time of one frame.
+            context.request_repaint_after_secs((rest + frame_time) as f32);
         }
     }
     if open {
+        path.waiting = None;
         path.marked.truncate(level + 1);
         path.marked[level] = Some(index);
         path.marked.push(None);
-        ui.ctx().request_repaint();
+        path.aim = Some(Aim {
+            level,
+            from: pos,
+            left: None,
+        });
     }
 }
 
@@ -628,5 +734,176 @@ fn paint_entry<T>(
             );
         }
         Entry::Separator => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        platform::{SystemTheme, TextSmoothing},
+        ui::theme::Scheme,
+    };
+    use egui::Event;
+
+    /// Two entries with menus, the first with another one inside, and a plain one.
+    struct Test {
+        context: Context,
+        theme: Theme,
+        entries: Vec<Entry<u8>>,
+        path: Path,
+        time: f64,
+    }
+
+    impl Test {
+        fn new() -> Self {
+            let plain = || (0..6).map(|n| Entry::new(format!("plain {n}"), n));
+            let mut inner: Vec<_> = plain().collect();
+            inner.insert(1, Entry::menu("inner", plain().collect()));
+            let system = SystemTheme {
+                dark: true,
+                high_contrast: None,
+                accent: egui::Color32::WHITE,
+                text_scale: 1.0,
+                animations: false,
+                caret_blink: None,
+                smoothing: TextSmoothing::default(),
+            };
+            let mut test = Self {
+                context: Context::default(),
+                theme: Theme::new(&system, true, Scheme::Standard),
+                entries: vec![
+                    Entry::menu("first", inner),
+                    Entry::menu("second", plain().collect()),
+                    Entry::new("third", 9),
+                    Entry::new("fourth", 10),
+                ],
+                path: Path::new(false),
+                time: 0.0,
+            };
+            test.frame(0.0, Vec::new());
+            test.frame(0.0, Vec::new());
+            test
+        }
+
+        fn frame(&mut self, seconds: f64, events: Vec<Event>) {
+            self.time += seconds;
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0))),
+                time: Some(self.time),
+                focused: true,
+                events,
+                ..egui::RawInput::default()
+            };
+            let anchor = Rect::from_min_size(pos2(10.0, 10.0), vec2(40.0, 20.0));
+            let mut output = self.context.run_ui(input, |ui| {
+                let (theme, path) = (&self.theme, &mut self.path);
+                let id = Id::unique("test");
+                show(ui.ctx(), theme, id, anchor, &self.entries, path);
+            });
+            output.textures_delta.clear();
+        }
+
+        /// Moves the mouse there in one frame.
+        fn go(&mut self, pos: Pos2) {
+            self.frame(0.008, vec![Event::PointerMoved(pos)]);
+        }
+
+        fn row(&self, level: usize, index: usize) -> Pos2 {
+            let place = self.path.places[level];
+            pos2(
+                place.min.x + 40.0,
+                place.min.y + PADDING + ROW * (index as f32 + 0.5),
+            )
+        }
+
+        fn rest(&mut self) {
+            self.frame(0.25, Vec::new());
+        }
+    }
+
+    #[test]
+    fn marks_follow_the_mouse_at_once() {
+        let mut test = Test::new();
+        for index in [2, 3, 1, 0, 3] {
+            test.go(test.row(0, index));
+            assert_eq!(test.path.marked, [Some(index)]);
+        }
+        test.go(test.row(0, 0));
+        test.rest();
+        assert_eq!(test.path.marked, [Some(0), None]);
+        // Straight down, away from the open menu.
+        test.go(test.row(0, 1));
+        assert_eq!(test.path.marked, [Some(1), None], "the next menu is there");
+        test.go(test.row(0, 3));
+        assert_eq!(test.path.marked, [Some(3)]);
+    }
+
+    #[test]
+    fn menus_in_menus_open_and_close() {
+        let mut test = Test::new();
+        test.go(test.row(0, 0));
+        test.rest();
+        // Again and again, because old states must not stay.
+        for _ in 0..3 {
+            test.go(test.row(1, 1));
+            assert_eq!(test.path.marked, [Some(0), Some(1)]);
+            test.rest();
+            assert_eq!(test.path.marked, [Some(0), Some(1), None]);
+            test.go(test.row(2, 4));
+            assert_eq!(test.path.marked, [Some(0), Some(1), Some(4)]);
+            test.go(test.row(1, 5));
+            assert_eq!(test.path.marked, [Some(0), Some(5)]);
+            test.go(test.row(1, 1));
+            test.rest();
+            test.go(test.row(2, 2));
+            test.go(test.row(0, 0));
+            assert_eq!(test.path.marked, [Some(0), None]);
+        }
+        test.go(test.row(1, 1));
+        test.rest();
+        test.go(test.row(2, 2));
+        test.go(test.row(0, 2));
+        assert_eq!(test.path.marked, [Some(2)]);
+        test.go(test.row(0, 0));
+        test.rest();
+        assert_eq!(test.path.marked, [Some(0), None]);
+    }
+
+    #[test]
+    fn the_way_to_an_open_menu_crosses_other_entries() {
+        let mut test = Test::new();
+        test.go(test.row(0, 0));
+        test.rest();
+        let from = test.row(0, 0);
+        let to = test.row(1, 4);
+        for step in 1..=10 {
+            test.go(from + (to - from) * (step as f32 / 10.0));
+            assert_eq!(test.path.marked[0], Some(0), "step {step}");
+        }
+        assert_eq!(test.path.marked, [Some(0), Some(4)]);
+
+        // Who stops on the way means the entry there.
+        test.go(from);
+        test.go(from + (to - from) * 0.2);
+        assert_eq!(test.path.marked, [Some(0), None]);
+        test.rest();
+        assert_eq!(test.path.marked, [Some(1), None]);
+    }
+
+    #[test]
+    fn a_resting_mouse_leaves_the_keyboard_alone() {
+        let mut test = Test::new();
+        test.go(test.row(0, 2));
+        let key = |key| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        test.frame(0.008, vec![key(Key::ArrowDown)]);
+        test.rest();
+        assert_eq!(test.path.marked, [Some(3)]);
     }
 }

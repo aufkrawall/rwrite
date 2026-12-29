@@ -750,10 +750,15 @@ mod tests {
         let edit = bench.app.bar_anchors[1].center();
         bench.click(file.x, file.y);
         assert!(bench.app.menu.is_some());
+        let kind = |bench: &Bench| bench.app.menu.as_ref().map(|menu| menu.kind);
         bench.frame(vec![Event::PointerMoved(edit)]);
+        assert_eq!(kind(&bench), Some(super::super::MenuKind::Bar(1)));
+        // The mouse rests on the name and does not undo what the keyboard does.
+        bench.key(Key::ArrowRight, Modifiers::NONE);
         bench.frame(Vec::new());
-        let kind = bench.app.menu.as_ref().map(|menu| menu.kind);
-        assert_eq!(kind, Some(super::super::MenuKind::Bar(1)));
+        assert_eq!(kind(&bench), Some(super::super::MenuKind::Bar(2)));
+        bench.frame(vec![Event::PointerMoved(edit + egui::vec2(1.0, 0.0))]);
+        assert_eq!(kind(&bench), Some(super::super::MenuKind::Bar(1)));
         bench.click(edit.x, edit.y);
         assert!(bench.app.menu.is_none(), "a second click closes it");
         bench.click(file.x, file.y);

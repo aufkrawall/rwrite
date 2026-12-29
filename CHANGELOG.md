@@ -40,6 +40,7 @@
 - **Last line without word wrap:** the horizontal scroll bar no longer covers it.
 - **White flash at the start:** the window is painted before Windows shows it.
 - **Menus inside menus:** while one was open, the first menu did not react to the mouse any more.
+- **Menus and the mouse:** the highlight follows the mouse at once at every level, also beside an open submenu. Submenus open sooner and reliably, stay open on the diagonal way to them, and a resting mouse no longer undoes the arrow keys in the menu bar.
 - **Rough borders:** buttons, lists and fields have one even border on whole pixels, without a brighter piece at the top or bottom.
 - **Pale Courier New:** fonts with hair-thin strokes are now about as strong as other fonts, like in other Windows programs.
 - **Several monitors:** text uses the ClearType settings of the monitor that shows the window, and has no colored edges on monitors that stand upright. Changed settings apply at once.

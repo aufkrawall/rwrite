@@ -512,8 +512,28 @@ impl App {
         }
     }
 
+    /// With an open menu, the mouse opens the others by moving over their names.
+    fn switch_bar_menu(&mut self, ui: &Ui) {
+        let Some(MenuKind::Bar(open)) = self.menu.as_ref().map(|menu| menu.kind) else {
+            return;
+        };
+        // A click decides for itself. A resting mouse must not undo what the keyboard did.
+        let (pos, pressed) =
+            ui.input(|input| (input.pointer.hover_pos(), input.pointer.any_pressed()));
+        if pressed || !menu::pointer_moved(ui.ctx()) {
+            return;
+        }
+        let below = |pos| self.bar_anchors.iter().position(|name| name.contains(pos));
+        if let Some(index) = pos.and_then(below)
+            && index != open
+        {
+            self.open_bar_menu(index, false);
+        }
+    }
+
     pub(super) fn show_menu(&mut self, ui: &Ui) {
         self.bar_keys(ui);
+        self.switch_bar_menu(ui);
         let Some(mut open) = self.menu.take() else {
             return;
         };
