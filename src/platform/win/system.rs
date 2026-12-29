@@ -48,7 +48,7 @@ use windows::{
 };
 
 use super::registry::{self, Root};
-use crate::platform::{HighContrast, SystemTheme, TextSmoothing};
+use crate::platform::{FontFile, HighContrast, SystemTheme, TextSmoothing};
 
 const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const ACCENT: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
@@ -214,9 +214,87 @@ pub fn code_page() -> u32 {
     unsafe { GetACP() }
 }
 
-pub fn fonts_folder() -> PathBuf {
+fn fonts_folder() -> PathBuf {
     let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
     Path::new(&windows).join("Fonts")
+}
+
+/// The one for all users, and the one for fonts that this user has installed.
+pub fn font_folders() -> Vec<PathBuf> {
+    let own = std::env::var_os("LOCALAPPDATA")
+        .map(|folder| Path::new(&folder).join(r"Microsoft\Windows\Fonts"));
+    std::iter::once(fonts_folder()).chain(own).collect()
+}
+
+fn font_files(names: &[(&str, u32)]) -> Vec<FontFile> {
+    let folder = fonts_folder();
+    names
+        .iter()
+        .map(|(name, index)| FontFile {
+            path: folder.join(name),
+            index: *index,
+        })
+        .collect()
+}
+
+/// The first one that exists is used.
+pub fn ui_fonts() -> Vec<FontFile> {
+    font_files(&[("SegUIVar.ttf", 0), ("segoeui.ttf", 0)])
+}
+
+/// Nothing if the font for the user interface has all weights.
+pub fn bold_ui_fonts() -> Vec<FontFile> {
+    if fonts_folder().join("SegUIVar.ttf").exists() {
+        return Vec::new();
+    }
+    font_files(&[("seguisb.ttf", 0), ("segoeuib.ttf", 0)])
+}
+
+pub fn mono_fonts() -> Vec<FontFile> {
+    font_files(&[("consola.ttf", 0), ("cour.ttf", 0)])
+}
+
+/// Fonts that probably have a character, the best first.
+pub fn fonts_for(char: char) -> Vec<FontFile> {
+    let names: &[(&str, u32)] = match char as u32 {
+        0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFE => {
+            &[("segoeui.ttf", 0), ("arial.ttf", 0)]
+        }
+        0x0900..=0x0DFF | 0x1C50..=0x1C7F => &[("Nirmala.ttc", 0), ("Nirmala.ttf", 0)],
+        0x0E00..=0x0EFF | 0x1780..=0x17FF => &[("LeelawUI.ttf", 0)],
+        0x1000..=0x109F => &[("mmrtext.ttf", 0)],
+        0x1200..=0x139F | 0x13A0..=0x167F => &[("ebrima.ttf", 0), ("gadugi.ttf", 0)],
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7FF => &[("malgun.ttf", 0)],
+        0x3040..=0x30FF | 0x31F0..=0x31FF => {
+            &[("YuGothR.ttc", 0), ("msgothic.ttc", 0), ("msyh.ttc", 0)]
+        }
+        0x2E80..=0xA4CF
+        | 0xF900..=0xFAFF
+        | 0xFE30..=0xFE4F
+        | 0xFF00..=0xFFEF
+        | 0x2_0000..=0x3_FFFF => &[
+            ("msyh.ttc", 0),
+            ("YuGothR.ttc", 0),
+            ("msgothic.ttc", 0),
+            ("simsunb.ttf", 0),
+            ("malgun.ttf", 0),
+        ],
+        0x1_F000..=0x1_FAFF => &[("seguiemj.ttf", 0), ("seguisym.ttf", 0)],
+        0x1_0000.. => &[
+            ("seguisym.ttf", 0),
+            ("cambria.ttc", 1),
+            ("seguihis.ttf", 0),
+            ("seguiemj.ttf", 0),
+        ],
+        _ => &[
+            ("segoeui.ttf", 0),
+            ("seguisym.ttf", 0),
+            ("seguiemj.ttf", 0),
+            ("cambria.ttc", 1),
+            ("msyh.ttc", 0),
+        ],
+    };
+    font_files(names)
 }
 
 /// For the settings.

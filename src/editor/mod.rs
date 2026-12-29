@@ -19,7 +19,7 @@ use crate::{
 };
 use folding::Folds;
 use marks::{Bookmarks, ChangedLines};
-pub use view::{Look, View};
+pub use view::{Extras, Look, Output, View};
 
 /// How a document is indented and what is done while typing.
 #[derive(Clone, Debug, PartialEq, Eq)]

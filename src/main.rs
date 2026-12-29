@@ -4,8 +4,10 @@ mod actions;
 mod editor;
 mod i18n;
 mod platform;
+mod settings;
 mod syntax;
 mod text;
+mod ui;
 
 fn trace(message: std::fmt::Arguments<'_>) {
     if let Some(path) = std::env::var_os("RWRITE_TRACE") {
@@ -55,19 +57,8 @@ fn main() {
         },
     };
     let _ = platform::run(options, |context| {
-        let mut fonts = egui::FontDefinitions::empty();
-        for (name, file, family) in [
-            ("ui", "SegUIVar.ttf", egui::FontFamily::Proportional),
-            ("mono", "consola.ttf", egui::FontFamily::Monospace),
-        ] {
-            let data = std::fs::read(platform::fonts_folder().join(file)).expect("font");
-            fonts.font_data.insert(
-                name.into(),
-                std::sync::Arc::new(egui::FontData::from_owned(data)),
-            );
-            fonts.families.entry(family).or_default().push(name.into());
-        }
-        context.set_fonts(fonts);
+        ui::fonts::install(context, None);
+        ui::fonts::install_fallback(context);
         Box::new(Demo)
     });
 }
