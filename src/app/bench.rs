@@ -809,3 +809,35 @@ fn borders_are_even_on_all_sides() {
         }
     }
 }
+
+/// An open menu inside a menu once covered the first one for the mouse.
+#[test]
+fn the_first_menu_reacts_beside_an_open_second_one() {
+    let mut bench = Bench::new(Settings::default());
+    bench.click(20.0, crate::ui::theme::MENU_BAR / 2.0);
+    let marked = |bench: &Bench| bench.app.menu.as_ref().map(|m| m.path.marked().to_vec());
+    let hover = |bench: &mut Bench, x: f32, y: f32| {
+        for step in 0..3 {
+            bench.frame(vec![Event::PointerMoved(pos2(x + step as f32, y))]);
+        }
+        for _ in 0..8 {
+            bench.frame(Vec::new());
+        }
+    };
+    // Finds the entries by their reaction.
+    let mut levels = Vec::new();
+    for row in 0..12 {
+        hover(&mut bench, 60.0, 45.0 + 15.0 * row as f32);
+        levels.push(marked(&bench).expect("stays open"));
+    }
+    let open = levels.iter().position(|marked| marked.len() == 2);
+    let open = open.expect("one entry opens a second menu");
+    let later = &levels[open..];
+    assert!(
+        later.iter().any(|marked| marked[0] != later[0][0]),
+        "the mouse reaches entries below: {later:?}"
+    );
+    // And back up.
+    hover(&mut bench, 60.0, 45.0);
+    assert_eq!(marked(&bench), Some(levels[0].clone()));
+}

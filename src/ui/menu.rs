@@ -9,7 +9,7 @@ use super::{
     icons::{self, Icon},
     scroll::{SCROLL_BAR, ScrollBar, ScrollColors},
     theme::{FONT, FONT_SMALL, RADIUS, RADIUS_LARGE, Theme},
-    widgets::{body, small, text_width},
+    widgets::{body, small},
 };
 
 const ROW: f32 = 30.0;
@@ -118,6 +118,11 @@ pub struct Path {
 }
 
 impl Path {
+    #[cfg(test)]
+    pub fn marked(&self) -> &[Option<usize>] {
+        &self.marked
+    }
+
     pub fn new(keyboard: bool) -> Self {
         Self {
             marked: vec![keyboard.then_some(0)],
@@ -353,39 +358,39 @@ fn level_ui<T: Clone>(
     let screen = context.content_rect().shrink(4.0);
     let mut chosen = None;
     let mut open_row = None;
-    let mut place = Rect::NOTHING;
+    let mut size = menu_size(context, id, entries);
+    let height = size.y.min(screen.height());
+    let bar_width = if height < size.y { SCROLL_BAR } else { 0.0 };
+    size.x += bar_width;
+    let rect = if level == 0 {
+        let x = anchor.min.x.min(screen.max.x - size.x).max(screen.min.x);
+        let below = anchor.max.y;
+        let y = if below + height <= screen.max.y {
+            below
+        } else if screen.min.y <= anchor.min.y - height {
+            anchor.min.y - height
+        } else {
+            screen.max.y - height
+        };
+        Rect::from_min_size(pos2(x, y), vec2(size.x, height))
+    } else {
+        let right = anchor.max.x + size.x - 3.0;
+        let x = if right <= screen.max.x {
+            anchor.max.x - 3.0
+        } else {
+            (anchor.min.x - size.x + 3.0).max(screen.min.x)
+        };
+        let y = (anchor.min.y - PADDING).min(screen.max.y - height);
+        Rect::from_min_size(pos2(x, y.max(screen.min.y)), vec2(size.x, height))
+    };
+    // The area begins where the menu does. Otherwise it would cover what lies above and to the left
+    // of it, also the menu that it belongs to.
     Area::new(id)
         .order(Order::Foreground)
-        .fixed_pos(pos2(0.0, 0.0))
+        .fixed_pos(rect.min)
         .constrain(false)
         .fade_in(false)
         .show(context, |ui| {
-            let mut size = menu_size(ui, entries);
-            let height = size.y.min(screen.height());
-            let bar_width = if height < size.y { SCROLL_BAR } else { 0.0 };
-            size.x += bar_width;
-            let rect = if level == 0 {
-                let x = anchor.min.x.min(screen.max.x - size.x).max(screen.min.x);
-                let below = anchor.max.y;
-                let y = if below + height <= screen.max.y {
-                    below
-                } else if screen.min.y <= anchor.min.y - height {
-                    anchor.min.y - height
-                } else {
-                    screen.max.y - height
-                };
-                Rect::from_min_size(pos2(x, y), vec2(size.x, height))
-            } else {
-                let right = anchor.max.x + size.x - 3.0;
-                let x = if right <= screen.max.x {
-                    anchor.max.x - 3.0
-                } else {
-                    (anchor.min.x - size.x + 3.0).max(screen.min.x)
-                };
-                let y = (anchor.min.y - PADDING).min(screen.max.y - height);
-                Rect::from_min_size(pos2(x, y.max(screen.min.y)), vec2(size.x, height))
-            };
-            place = rect;
             let painter = ui.painter().clone();
             painter.add(theme.shadow().as_shape(rect, RADIUS_LARGE));
             let outer = rect.expand(super::widgets::thin(&painter));
@@ -470,7 +475,7 @@ fn level_ui<T: Clone>(
                 );
             }
         });
-    (place, open_row, chosen)
+    (rect, open_row, chosen)
 }
 
 fn mouse<T>(
@@ -531,15 +536,20 @@ fn height_of<T>(entry: &Entry<T>) -> f32 {
     }
 }
 
-fn menu_size<T>(ui: &Ui, entries: &[Entry<T>]) -> egui::Vec2 {
+fn menu_size<T>(context: &Context, id: Id, entries: &[Entry<T>]) -> egui::Vec2 {
+    let painter = context.layer_painter(egui::LayerId::new(Order::Foreground, id));
+    let text_width = |text: &str, font: FontId| {
+        let galley = painter.layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER);
+        galley.size().x
+    };
     let mut width: f32 = 130.0;
     let mut height = 2.0 * PADDING;
     for entry in entries {
         height += height_of(entry);
-        let text = text_width(ui, &entry.text().replace('&', ""), body());
+        let text = text_width(&entry.text().replace('&', ""), body());
         let extra = match entry {
             Entry::Item { shortcut, .. } if !shortcut.is_empty() => {
-                text_width(ui, shortcut, small()) + 36.0
+                text_width(shortcut, small()) + 36.0
             }
             Entry::Menu { .. } => 30.0,
             _ => 0.0,
