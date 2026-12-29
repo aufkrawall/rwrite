@@ -1,11 +1,11 @@
 //! The list of words that Ctrl+Space opens.
 
-use egui::{Align2, Area, Id, Key, Order, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align2, Area, Id, Key, Order, Rect, Sense, Ui, pos2, vec2};
 
 use super::App;
 use crate::ui::{
     theme::{RADIUS, RADIUS_LARGE},
-    widgets::text_width,
+    widgets::{self, text_width},
 };
 
 pub struct Completion {
@@ -146,9 +146,8 @@ impl App {
             .show(ui.ctx(), |ui| {
                 let painter = ui.painter().clone();
                 painter.add(theme.shadow().as_shape(rect, RADIUS_LARGE));
-                painter.rect_filled(rect, RADIUS_LARGE, theme.menu);
-                let stroke = Stroke::new(1.0, theme.menu_stroke);
-                painter.rect_stroke(rect, RADIUS_LARGE, stroke, StrokeKind::Outside);
+                let outer = rect.expand(widgets::thin(&painter));
+                widgets::outlined(&painter, outer, RADIUS_LARGE, theme.menu, theme.menu_stroke);
                 ui.allocate_rect(rect, Sense::click());
                 for (row, index) in (first..first + rows).enumerate() {
                     let place = Rect::from_min_size(

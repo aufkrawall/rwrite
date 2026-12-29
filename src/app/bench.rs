@@ -751,3 +751,61 @@ fn free_space_in_the_bars_moves_the_window() {
     assert!(bench.app.menu.is_none());
     assert!(drags(&mut bench, 600.0, toolbar), "after the menu");
 }
+
+/// Lines that lie between two pixels look brighter on one side than on the other.
+#[test]
+fn borders_are_even_on_all_sides() {
+    use crate::ui::widgets::outlined;
+    use egui::Color32;
+    for scale in [1.0f32, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5] {
+        for shift in [0.0f32, 0.3, 0.5, 0.77] {
+            let mut bench = Bench::with_size(Settings::default(), Vec2::new(60.0, 60.0), scale);
+            let context = Context::default();
+            let mut input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, bench.size)),
+                ..egui::RawInput::default()
+            };
+            if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+                viewport.native_pixels_per_point = Some(scale);
+            }
+            let mut output = context.run_ui(input, |ui| {
+                let rect = Rect::from_min_size(pos2(10.0 + shift, 12.0 + shift), Vec2::splat(30.0));
+                ui.painter()
+                    .rect_filled(ui.max_rect().expand(9.0), 0.0, Color32::BLACK);
+                let line = Color32::from_white_alpha(80);
+                outlined(ui.painter(), rect, 4.0, Color32::from_gray(20), line);
+            });
+            bench.context = context;
+            output.textures_delta.free.clear();
+            bench.paint(output);
+            let width = (60.0 * scale) as usize;
+            // The black does not reach the edges of the picture.
+            let near = (6.0 * scale) as usize..(46.0 * scale) as usize;
+            let inked: Vec<(usize, usize)> = (0..bench.pixels.len())
+                .filter(|index| bench.pixels[*index] & 0xFF_FFFF != 0)
+                .map(|index| (index % width, index / width))
+                .filter(|(x, y)| near.contains(x) && near.contains(y))
+                .collect();
+            let range = |values: &mut dyn Iterator<Item = usize>| {
+                values.fold((usize::MAX, 0), |(low, high), v| (low.min(v), high.max(v)))
+            };
+            let (left, right) = range(&mut inked.iter().map(|at| at.0));
+            let (top, bottom) = range(&mut inked.iter().map(|at| at.1));
+            let pixel = |x: usize, y: usize| bench.pixels[y * width + x] & 0xFF;
+            let middle = ((left + right) / 2, (top + bottom) / 2);
+            for depth in 0..5 {
+                let sides = [
+                    pixel(left + depth, middle.1),
+                    pixel(right - depth, middle.1),
+                    pixel(middle.0, top + depth),
+                    pixel(middle.0, bottom - depth),
+                ];
+                let is_line = depth < (scale as usize).max(1);
+                assert!(
+                    sides.iter().all(|side| *side == sides[0]) && (40 < sides[0]) == is_line,
+                    "scale {scale}, shift {shift}, depth {depth}: {sides:?}"
+                );
+            }
+        }
+    }
+}

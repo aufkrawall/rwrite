@@ -28,6 +28,7 @@
 
 - **Invisible scroll bars:** the background of the text was drawn over them.
 - **Last line without word wrap:** the horizontal scroll bar no longer covers it.
+- **Rough borders:** buttons, lists and fields have one even border on whole pixels, without a brighter piece at the top or bottom.
 - **Pale Courier New:** fonts with hair-thin strokes are now about as strong as other fonts, like in other Windows programs.
 - **Several monitors:** text uses the ClearType settings of the monitor that shows the window, and has no colored edges on monitors that stand upright. Changed settings apply at once.
 - **Selected text with high contrast:** no edges in the color of the text below.

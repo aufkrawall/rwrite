@@ -388,13 +388,8 @@ fn level_ui<T: Clone>(
             place = rect;
             let painter = ui.painter().clone();
             painter.add(theme.shadow().as_shape(rect, RADIUS_LARGE));
-            painter.rect_filled(rect, RADIUS_LARGE, theme.menu);
-            painter.rect_stroke(
-                rect,
-                RADIUS_LARGE,
-                Stroke::new(1.0, theme.menu_stroke),
-                StrokeKind::Outside,
-            );
+            let outer = rect.expand(super::widgets::thin(&painter));
+            super::widgets::outlined(&painter, outer, RADIUS_LARGE, theme.menu, theme.menu_stroke);
             // Takes clicks between the entries.
             ui.allocate_rect(rect, Sense::click_and_drag());
 

@@ -62,6 +62,30 @@ pub fn text_width(ui: &Ui, text: &str, font: FontId) -> f32 {
         .x
 }
 
+/// The rectangle with its edges between pixels, so that all of its sides look the same.
+fn on_pixels(painter: &Painter, rect: Rect) -> Rect {
+    let scale = painter.pixels_per_point();
+    let snap = |pos: egui::Pos2| pos2((pos.x * scale).round(), (pos.y * scale).round()) / scale;
+    Rect::from_min_max(snap(rect.min), snap(rect.max))
+}
+
+/// The width of a thin line: whole pixels.
+pub fn thin(painter: &Painter) -> f32 {
+    let scale = painter.pixels_per_point();
+    scale.floor().max(1.0) / scale
+}
+
+/// A rounded area with an even line along its inner edge.
+pub fn outlined(painter: &Painter, rect: Rect, radius: f32, fill: Color32, line: Color32) {
+    painter.rect(
+        on_pixels(painter, rect),
+        radius,
+        fill,
+        Stroke::new(thin(painter), line),
+        StrokeKind::Inside,
+    );
+}
+
 /// The surface of buttons, drop-down lists and so on.
 fn control_surface(
     painter: &Painter,
@@ -77,25 +101,7 @@ fn control_surface(
     } else {
         theme.control
     };
-    painter.rect_filled(rect, RADIUS, fill);
-    painter.rect_stroke(
-        rect,
-        RADIUS,
-        Stroke::new(1.0, theme.stroke),
-        StrokeKind::Inside,
-    );
-    if !theme.high_contrast && enabled && !response.is_pointer_button_down_on() {
-        let edge = if theme.dark {
-            rect.min.y + 0.5
-        } else {
-            rect.max.y - 0.5
-        };
-        painter.hline(
-            rect.min.x + RADIUS..=rect.max.x - RADIUS,
-            edge,
-            Stroke::new(1.0, theme.stroke_strong),
-        );
-    }
+    outlined(painter, rect, RADIUS, fill, theme.stroke);
 }
 
 pub fn button(ui: &mut Ui, theme: &Theme, text: &str) -> Response {
@@ -159,13 +165,7 @@ pub fn paint_icon_button(
         painter.rect_filled(rect, RADIUS, theme.hover);
     }
     if on {
-        painter.rect_filled(rect, RADIUS, theme.control);
-        painter.rect_stroke(
-            rect,
-            RADIUS,
-            Stroke::new(1.0, theme.stroke),
-            StrokeKind::Inside,
-        );
+        outlined(painter, rect, RADIUS, theme.control, theme.stroke);
         let line = Rect::from_center_size(pos2(rect.center().x, rect.max.y - 2.0), vec2(12.0, 2.0));
         painter.rect_filled(line, 1.0, theme.accent);
     }
@@ -189,13 +189,7 @@ pub fn switch(ui: &mut Ui, theme: &Theme, on: &mut bool) -> Response {
     if *on {
         painter.rect_filled(rect, 10.0, theme.accent);
     } else {
-        painter.rect_filled(rect, 10.0, theme.hover);
-        painter.rect_stroke(
-            rect,
-            10.0,
-            Stroke::new(1.0, theme.text_secondary),
-            StrokeKind::Inside,
-        );
+        outlined(painter, rect, 10.0, theme.hover, theme.text_secondary);
     }
     let radius = if response.hovered() { 7.0 } else { 6.0 };
     let x = rect.min.x + 10.0 + 20.0 * part;
@@ -228,21 +222,12 @@ pub fn checkbox(ui: &mut Ui, theme: &Theme, on: &mut bool, text: &str) -> Respon
         painter.rect_filled(mark, RADIUS, theme.accent);
         icons::paint(painter, mark, Icon::Check, 12.0, theme.on_accent);
     } else {
-        painter.rect_filled(
-            mark,
-            RADIUS,
-            if response.hovered() {
-                theme.hover
-            } else {
-                theme.control
-            },
-        );
-        painter.rect_stroke(
-            mark,
-            RADIUS,
-            Stroke::new(1.0, theme.text_secondary),
-            StrokeKind::Inside,
-        );
+        let fill = if response.hovered() {
+            theme.hover
+        } else {
+            theme.control
+        };
+        outlined(painter, mark, RADIUS, fill, theme.text_secondary);
     }
     painter.galley(
         pos2(rect.min.x + 30.0, rect.min.y + 4.0),
@@ -331,20 +316,15 @@ pub fn text_field(
     } else {
         theme.control
     };
-    painter.rect_filled(rect, RADIUS, fill);
-    painter.rect_stroke(
-        rect,
-        RADIUS,
-        Stroke::new(1.0, theme.stroke),
-        StrokeKind::Inside,
-    );
-    let line = if has_focus {
-        Stroke::new(2.0, theme.accent)
-    } else {
-        Stroke::new(1.0, theme.text_disabled)
-    };
-    let y = rect.max.y - line.width / 2.0;
-    painter.hline(rect.min.x + 2.0..=rect.max.x - 2.0, y, line);
+    outlined(painter, rect, RADIUS, fill, theme.stroke_strong);
+    if has_focus {
+        // The lower end of the same shape in another color, so that it follows the corners.
+        let rect = on_pixels(painter, rect);
+        let end = rect.with_min_y(rect.max.y - 2.0 * thin(painter));
+        painter
+            .with_clip_rect(end.intersect(painter.clip_rect()))
+            .rect_filled(rect, RADIUS, theme.accent);
+    }
     let edit = TextEdit::singleline(text)
         .id(id)
         .frame(egui::Frame::NONE)

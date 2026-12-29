@@ -87,7 +87,7 @@ pub struct Theme {
     pub control_hover: Color32,
     pub control_pressed: Color32,
     pub stroke: Color32,
-    /// The lower edge of controls.
+    /// Around fields for text.
     pub stroke_strong: Color32,
     pub divider: Color32,
     /// Over any background.
@@ -225,8 +225,8 @@ impl Theme {
                 control: white(6.0),
                 control_hover: white(9.0),
                 control_pressed: white(3.3),
-                stroke: white(7.0),
-                stroke_strong: white(13.0),
+                stroke: white(10.0),
+                stroke_strong: white(18.0),
                 divider: white(8.4),
                 hover: white(6.0),
                 pressed: white(4.0),
@@ -259,8 +259,8 @@ impl Theme {
                 control: white(70.0),
                 control_hover: rgb(0xF6F6F6),
                 control_pressed: rgb(0xF0F0F0),
-                stroke: black(6.0),
-                stroke_strong: black(16.0),
+                stroke: black(14.0),
+                stroke_strong: black(26.0),
                 divider: black(8.0),
                 hover: black(3.7),
                 pressed: black(2.4),

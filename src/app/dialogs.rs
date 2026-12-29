@@ -1,8 +1,8 @@
 //! Questions in the middle of the window, and messages above the text.
 
 use egui::{
-    Align, Align2, Area, Color32, Frame, Id, Key, Layout, Order, Rect, Sense, Stroke, StrokeKind,
-    Ui, UiBuilder, pos2, vec2,
+    Align, Align2, Area, Color32, Frame, Id, Key, Layout, Order, Rect, Sense, Stroke, Ui,
+    UiBuilder, pos2, vec2,
 };
 
 use super::{App, Closing, SaveRequest, tab::Notice, updates};
@@ -750,13 +750,7 @@ fn grouped(number: usize) -> String {
 
 /// A card of the settings page, see `preferences.rs`.
 pub fn card(ui: &Ui, theme: &Theme, rect: Rect) {
-    ui.painter().rect_filled(rect, 6.0, theme.card);
-    ui.painter().rect_stroke(
-        rect,
-        6.0,
-        Stroke::new(1.0, theme.card_stroke),
-        StrokeKind::Inside,
-    );
+    widgets::outlined(ui.painter(), rect, 6.0, theme.card, theme.card_stroke);
 }
 
 #[cfg(test)]
