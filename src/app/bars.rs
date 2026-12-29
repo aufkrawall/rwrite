@@ -1,7 +1,8 @@
 //! Menu bar, toolbar, tabs, title bar and status bar.
 
 use egui::{
-    Align2, CornerRadius, Id, PointerButton, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2,
+    Align2, CornerRadius, Id, PointerButton, Rangef, Rect, Sense, Stroke, StrokeKind, Ui, pos2,
+    vec2,
 };
 
 use super::{
@@ -199,6 +200,7 @@ impl App {
         let mut close = None;
         let mut activate = None;
         let mut target = None;
+        let mut selected = Rangef::NOTHING;
         for index in 0..self.tabs.len() {
             let tab = &self.tabs[index];
             let place = Rect::from_min_size(
@@ -227,7 +229,12 @@ impl App {
                 ..CornerRadius::ZERO
             };
             if is_active {
-                painter.rect_filled(place, round, self.theme.content);
+                let pixel = 1.0 / ui.pixels_per_point();
+                painter.rect_filled(place, round, self.theme.tab_line);
+                let mut inner = place.shrink2(vec2(pixel, 0.0));
+                inner.min.y += pixel;
+                painter.rect_filled(inner, round, self.theme.content);
+                selected = visible.x_range();
                 if 1 < self.tabs.len() {
                     let ends = place.shrink2(vec2(RADIUS_LARGE + 2.0, 0.0));
                     let line = ends.with_max_y(place.min.y + 2.0);
@@ -294,6 +301,17 @@ impl App {
             if let Some(path) = &tab.path {
                 response.on_hover_text(path.display().to_string());
             }
+        }
+        // Below everything but the selected tab, which is open to the text.
+        let pixel = 1.0 / ui.pixels_per_point();
+        let whole = ui.max_rect().x_range();
+        let line = Stroke::new(pixel, self.theme.tab_line);
+        let y = rect.max.y - pixel / 2.0;
+        if selected.span() <= 0.0 {
+            ui.painter().hline(whole, y, line);
+        } else {
+            ui.painter().hline(whole.min..=selected.min, y, line);
+            ui.painter().hline(selected.max..=whole.max, y, line);
         }
         self.drag_tab(ui, target);
         if let Some(index) = activate {

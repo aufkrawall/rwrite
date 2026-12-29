@@ -73,6 +73,8 @@ pub struct Theme {
     pub chrome: Color32,
     /// Tabs that are not selected. The selected one has the color of the text area.
     pub tab: Color32,
+    /// Around the selected tab, and below the others.
+    pub tab_line: Color32,
     /// The text area and the active tab.
     pub content: Color32,
     pub text: Color32,
@@ -206,18 +208,13 @@ impl Theme {
         let colors = scheme_colors(scheme, dark);
         let content = rgb(colors.background);
         let accent = accent_for(system.accent, system.dark, dark);
-        // One surface for everything around the text area, far enough from its color.
-        let chrome = match dark {
-            true if luminance(content) < 0.005 => rgb(0x242424),
-            true => rgb(0x181818),
-            false => rgb(0xE8E8E8),
-        };
         let mut theme = if dark {
             Self {
                 dark,
                 high_contrast: false,
-                chrome,
-                tab: mix(chrome, content, 0.5),
+                chrome: rgb(0x202020),
+                tab: rgb(0x161616),
+                tab_line: rgb(0x454545),
                 content,
                 text: rgb(0xFFFFFF),
                 text_secondary: rgb(0xC8C8C8),
@@ -249,8 +246,9 @@ impl Theme {
             Self {
                 dark,
                 high_contrast: false,
-                chrome,
-                tab: mix(chrome, content, 0.4),
+                chrome: rgb(0xF3F3F3),
+                tab: rgb(0xE2E2E2),
+                tab_line: rgb(0xC4C4C4),
                 content,
                 text: rgb(0x1B1B1B),
                 text_secondary: rgb(0x5D5D5D),
@@ -300,6 +298,7 @@ impl Theme {
             high_contrast: true,
             chrome: background,
             tab: background,
+            tab_line: text,
             content: background,
             text,
             text_secondary: text,
@@ -644,7 +643,7 @@ mod tests {
                     check("accent".into(), theme.on_accent, theme.accent, 4.0);
                     check("secondary".into(), theme.text_secondary, theme.chrome, 4.5);
                     check("tab".into(), theme.text_secondary, theme.tab, 4.5);
-                    check("tab bar".into(), theme.content, theme.chrome, 1.1);
+                    check("tab line".into(), theme.tab_line, theme.chrome, 1.5);
                 }
             }
         }
