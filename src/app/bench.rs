@@ -287,7 +287,11 @@ fn pictures() {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        super::{Dialog, Notice, Target, store},
+        *,
+    };
+    use crate::settings::NewTabs;
 
     fn bench() -> Bench {
         Bench::new(Settings {
@@ -379,6 +383,272 @@ mod tests {
         assert!(bench.app.dialog.is_none());
         assert_eq!(std::fs::read(&path).expect("exists"), b"theirs");
         assert!(bench.app.tab().is_modified());
+    }
+
+    /// Opens a file, but holds its content back.
+    fn open_slowly(bench: &mut Bench, path: &Path) -> std::sync::mpsc::Receiver<super::super::Job> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let jobs = std::mem::replace(&mut bench.app.jobs, sender);
+        bench.app.open_file(path, Target::Start, None);
+        bench.app.jobs = jobs;
+        receiver
+    }
+
+    const LONG: std::time::Duration = std::time::Duration::from_secs(10);
+
+    #[test]
+    fn nothing_is_typed_into_a_file_that_is_not_there_yet() {
+        let temp = Temp::new("slow");
+        let path = temp.file("a.txt", "from disk");
+        let mut bench = bench();
+        let jobs = open_slowly(&mut bench, &path);
+        bench.frame(Vec::new());
+        bench.text("draft");
+        assert_eq!(bench.content(), "");
+        assert!(!bench.app.is_enabled(Action::ReadOnly), "it would unlock");
+        bench
+            .app
+            .handle_job(jobs.recv_timeout(LONG).expect("loaded"));
+        bench.text("x");
+        assert_eq!(bench.content(), "xfrom disk");
+
+        let jobs = open_slowly(&mut bench, &temp.0.join("new.txt"));
+        bench
+            .app
+            .handle_job(jobs.recv_timeout(LONG).expect("answered"));
+        bench.frame(Vec::new()); // gives the text the keyboard
+        bench.text("y");
+        assert_eq!(bench.content(), "y", "a new file can be edited");
+    }
+
+    #[test]
+    fn typing_while_a_file_is_read_again_is_kept() {
+        let temp = Temp::new("reload");
+        let path = temp.file("a.txt", "old");
+        let mut bench = bench();
+        bench.open(&path);
+        std::fs::write(&path, "theirs").expect("written");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let jobs = std::mem::replace(&mut bench.app.jobs, sender);
+        bench.app.reload(0, None);
+        bench.app.jobs = jobs;
+        bench.text("mine ");
+        assert!(bench.app.tab().has_unsaved_text());
+        let job = receiver.recv_timeout(LONG).expect("loaded");
+        bench.app.handle_job(job);
+        assert_eq!(bench.content(), "mine old");
+        assert_eq!(bench.app.tab().notices, [Notice::ChangedOnDisk]);
+        bench.run(Action::Save);
+        bench.settle();
+        assert!(matches!(bench.app.dialog, Some(Dialog::Overwrite(..))));
+        assert_eq!(std::fs::read(&path).expect("exists"), b"theirs");
+    }
+
+    #[test]
+    fn a_file_that_another_program_creates_is_not_overwritten() {
+        let temp = Temp::new("created");
+        let path = temp.0.join("new.txt");
+        let mut bench = bench();
+        bench.open(&path);
+        bench.text("mine");
+        std::fs::write(&path, "theirs").expect("written");
+        bench.run(Action::Save);
+        bench.settle();
+        assert!(matches!(bench.app.dialog, Some(Dialog::Overwrite(..))));
+        assert_eq!(std::fs::read(&path).expect("exists"), b"theirs");
+    }
+
+    #[test]
+    fn binary_files_stay_as_they_are() {
+        let temp = Temp::new("binary");
+        let bytes = "abc\0def\r\nghi\njkl";
+        let path = temp.file("a.bin", bytes);
+        let mut bench = bench();
+        bench.open(&path);
+        bench.run(Action::Save);
+        bench.run(Action::SaveAs);
+        bench.app.save(0);
+        bench.settle();
+        assert_eq!(std::fs::read(&path).expect("exists"), bytes.as_bytes());
+        let asks = |command: &Command| matches!(command, Command::ChooseFileToSave { .. });
+        assert!(!bench.commands.iter().any(asks));
+        // After "Edit anyway", it is a file like others.
+        bench.app.tab_mut().editor.read_only = false;
+        bench.text("x");
+        bench.run(Action::Save);
+        bench.settle();
+        assert!(std::fs::read(&path).expect("exists").starts_with(b"xabc"));
+    }
+
+    #[test]
+    fn a_new_file_is_cleaned_up_when_it_is_saved_first() {
+        let temp = Temp::new("clean-up");
+        let mut bench = bench();
+        bench.app.settings.trim_trailing = true;
+        bench.app.settings.final_line_break = true;
+        bench.app.settings.new_line_ending = crate::text::encoding::LineEnding::Lf;
+        bench.app.new_tab();
+        bench.frame(Vec::new()); // gives the text the keyboard
+        bench.text("text   ");
+        let path = temp.0.join("new.txt");
+        let id = bench.app.tab().id;
+        let chosen = crate::platform::Event::SaveChosen(id, path.clone());
+        bench.app.event(chosen);
+        bench.settle();
+        assert_eq!(std::fs::read(&path).expect("exists"), b"text\n");
+        assert!(!bench.app.tab().is_modified());
+    }
+
+    /// Tests that reopen sessions would take those of each other.
+    fn sessions() -> std::sync::MutexGuard<'static, ()> {
+        static SESSIONS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let guard = SESSIONS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for orphan in store::orphans() {
+            orphan.delete();
+        }
+        guard
+    }
+
+    fn closes(bench: &Bench) -> bool {
+        bench.commands.iter().any(|c| matches!(c, Command::Close))
+    }
+
+    #[test]
+    fn a_restored_text_does_not_overwrite_other_programs() {
+        let _guard = sessions();
+        let temp = Temp::new("restore");
+        let path = temp.file("a.txt", "old");
+        let same = temp.file("b.txt", "same");
+        let mut first = bench();
+        first.app.settings.restore_session = true;
+        first.open(&path);
+        first.text("mine ");
+        first.open(&same);
+        first.text("my ");
+        first.run(Action::Quit);
+        assert!(closes(&first));
+        drop(first);
+        std::fs::write(&path, "other program").expect("written");
+
+        let mut second = bench();
+        second.app.settings.restore_session = true;
+        second.app.take_over_sessions();
+        second.settle();
+        assert!(second.app.restored.is_empty(), "the new copies are there");
+        assert!(second.app.tab().notices.is_empty(), "nobody changed it");
+        second.run(Action::Save);
+        second.settle();
+        assert_eq!(std::fs::read(&same).expect("exists"), b"my same");
+        second.run(Action::PreviousTab);
+        assert_eq!(second.content(), "mine old");
+        assert_eq!(second.app.tab().notices, [Notice::ChangedOnDisk]);
+        second.run(Action::Save);
+        second.settle();
+        assert!(matches!(second.app.dialog, Some(Dialog::Overwrite(..))));
+        assert_eq!(std::fs::read(&path).expect("exists"), b"other program");
+        second.app.store.take().expect("in use").delete();
+    }
+
+    /// A recovery folder where the text of the current tab cannot be written.
+    fn block_store(bench: &mut Bench) -> PathBuf {
+        let store = store::Store::create().expect("temporary folder");
+        let name = bench.app.tab().saved_tab().text.expect("not saved");
+        let blocked = store.folder().join(format!("{name}.new"));
+        std::fs::create_dir(&blocked).expect("created");
+        bench.app.store = Some(store);
+        blocked
+    }
+
+    #[test]
+    fn closing_asks_if_the_text_cannot_be_kept() {
+        let _guard = sessions();
+        let mut bench = bench();
+        bench.app.settings.restore_session = true;
+        bench.text("only copy");
+        let blocked = block_store(&mut bench);
+        bench.run(Action::Quit);
+        assert!(!closes(&bench));
+        assert!(matches!(bench.app.dialog, Some(Dialog::SaveChanges { .. })));
+        assert_eq!(bench.app.errors.len(), 1);
+        bench.key(Key::Escape, Modifiers::NONE);
+        assert_eq!(bench.content(), "only copy");
+        std::fs::remove_dir(&blocked).expect("exists");
+        bench.run(Action::Quit);
+        assert!(closes(&bench));
+        let mut orphans = store::orphans();
+        let orphan = orphans.pop().expect("left behind");
+        let name = orphan.session.tabs[0].text.clone().expect("not saved");
+        assert_eq!(orphan.text(&name).expect("exists").to_string(), "only copy");
+        orphan.delete();
+    }
+
+    #[test]
+    fn a_failed_recovery_copy_is_tried_again() {
+        let _guard = sessions();
+        let mut bench = bench();
+        bench.text("only copy");
+        let blocked = block_store(&mut bench);
+        bench.app.keep_now();
+        bench.settle();
+        assert_eq!(bench.app.tab().kept, None);
+        let again = bench.app.tab().keep_at.expect("planned");
+        assert!(std::time::Instant::now() < again, "but not all the time");
+        std::fs::remove_dir(&blocked).expect("exists");
+        bench.app.tab_mut().keep_at = Some(std::time::Instant::now());
+        bench.settle();
+        assert!(bench.app.tab().kept.is_some());
+        assert!(blocked.with_extension("").is_file());
+        bench.app.store.take().expect("in use").delete();
+    }
+
+    #[test]
+    fn new_tabs_open_where_the_user_wants() {
+        for (place, expected) in [(NewTabs::Next, 1), (NewTabs::End, 3)] {
+            let mut bench = bench();
+            bench.app.settings.new_tabs = place;
+            bench.run(Action::New);
+            bench.run(Action::New);
+            bench.app.activate(0);
+            bench.run(Action::New);
+            assert_eq!(bench.app.active, expected, "{place:?}");
+        }
+    }
+
+    #[test]
+    fn the_middle_button_brings_the_last_tab_back() {
+        let temp = Temp::new("middle");
+        let path = temp.file("a.txt", "text");
+        for compact in [false, true] {
+            let mut bench = Bench::new(Settings {
+                check_updates: false,
+                always_show_tabs: true,
+                compact,
+                ..Settings::default()
+            });
+            let free = pos2(600.0, if compact { 20.0 } else { 90.0 });
+            bench.click_with(free, PointerButton::Middle);
+            assert_eq!(bench.app.tabs.len(), 1, "nothing was closed yet");
+            bench.open(&path);
+            bench.run(Action::CloseTab);
+            bench.text("other");
+            bench.click_with(free, PointerButton::Secondary);
+            assert_eq!(bench.app.tabs.len(), 1);
+            bench.click_with(free, PointerButton::Middle);
+            bench.settle();
+            assert_eq!(bench.app.tabs.len(), 2, "compact: {compact}");
+            assert_eq!(bench.content(), "text");
+            // On a tab, it still closes.
+            let tab = pos2(60.0, free.y);
+            bench.app.activate(0);
+            bench.app.close_tabs(vec![bench.app.tabs[0].id], false);
+            bench.key(Key::Escape, Modifiers::NONE);
+            bench.app.activate(1);
+            let count = bench.app.tabs.len();
+            bench.click_with(tab, PointerButton::Middle);
+            assert!(bench.app.dialog.is_some() && bench.app.tabs.len() == count);
+        }
     }
 
     #[test]

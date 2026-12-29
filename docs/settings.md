@@ -21,6 +21,7 @@ rWrite is portable when a file `portable.txt` is beside the program. On Linux, t
 | `toolbar-buttons` | see below | Names of actions, separated by spaces. A vertical bar makes a gap |
 | `status-bar` | on | Show the status bar |
 | `always-show-tabs` | off | Show the tabs also with only one file |
+| `new-tabs` | next | Where new tabs open: `next` to the current one, or at the `end` of the tab bar |
 | `font` |  | Name, number in the file, and file of the font, separated by vertical bars. Best chosen in the settings |
 | `font-size` | 11 | In points |
 | `line-spacing` | 1.2 | Height of a line, as a multiple of the font |
@@ -47,7 +48,7 @@ rWrite is portable when a file `portable.txt` is beside the program. On Linux, t
 | `final-line-break` | off | End files with a line break when saving |
 | `new-file-encoding` | UTF-8 |  |
 | `new-file-line-ending` | CRLF | `CRLF`, `LF` or `CR`. The default on Linux is `LF` |
-| `restore-session` | off | Open the files of the last time again |
+| `restore-session` | off | Open the files of the last time again, also if every start has a window of its own |
 | `one-window` | on | Open files in the existing window |
 | `stay-in-background` | off | Keep running without a window after closing, to open even faster |
 | `check-for-updates` | on | Ask GitHub once a day for the number of the latest version |

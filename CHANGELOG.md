@@ -14,6 +14,7 @@
 - **Look:** dark and light mode of Windows, high contrast, four color schemes, a classic and a compact layout, own toolbar buttons and shortcuts.
 - **Setup and portable zip:** installs for one user without administrator rights or for all users, updates and removes itself, also without a window.
 - **Linux:** compiles and runs on Wayland and X11. There are no packages yet.
+- **Tabs:** a middle click on the free space of the tab bar reopens the last closed tab. New tabs open next to the current one or at the end, as chosen in the settings.
 
 ### Improved
 
@@ -26,6 +27,15 @@
 
 ### Fixed
 
+- **Typing while a file loads:** what was typed no longer disappears when the file is there.
+- **Changes of other programs:** rWrite also asks before overwriting when a restored text is older than the file, and when another program has created the file in the meantime.
+- **Recovery copies:** if they cannot be written, rWrite tries again and asks before closing. Copies of the last session are deleted only when there are new ones.
+- **Reopening files at the start:** also works without "Open files in the existing window".
+- **Files that cannot be replaced:** if writing into them fails, the old content comes back.
+- **Binary files:** saving no longer changes them before "Edit anyway" is chosen.
+- **UTF-16 without BOM:** stays without one.
+- **Save as:** also removes trailing spaces and adds the final line break if the settings say so.
+- **Check for updates by hand:** shows a newer version also when the automatic check is off.
 - **Invisible scroll bars:** the background of the text was drawn over them.
 - **Last line without word wrap:** the horizontal scroll bar no longer covers it.
 - **White flash at the start:** the window is painted before Windows shows it.

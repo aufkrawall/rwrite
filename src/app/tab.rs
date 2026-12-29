@@ -4,7 +4,7 @@ use std::{path::PathBuf, sync::Arc, time::Instant};
 
 use super::{
     editorconfig::Rules,
-    files::{SaveRequest, Stamp},
+    files::{Expected, SaveRequest, Stamp},
     store::SavedTab,
 };
 use crate::{
@@ -32,6 +32,8 @@ pub struct Loading {
     pub target: Target,
     /// The file is known already, and only its new content is wanted.
     pub reload: bool,
+    /// Of the text when loading began.
+    pub version: u64,
 }
 
 /// Something to tell about the file. It is shown above the text.
@@ -58,7 +60,10 @@ pub struct Tab {
     pub line_ending: LineEnding,
     /// The encoding or the line endings were changed.
     pub format_changed: bool,
+    /// `None` if there is no file yet.
     pub stamp: Option<Stamp>,
+    /// The file is not a text, so writing it would destroy it.
+    pub binary: bool,
     pub rules: Rules,
     /// The syntax, if it was chosen by hand. Empty for plain text.
     pub language: Option<String>,
@@ -82,6 +87,7 @@ impl Tab {
             line_ending: settings.new_line_ending,
             format_changed: false,
             stamp: None,
+            binary: false,
             rules: Rules::default(),
             language: None,
             loading: None,
@@ -122,6 +128,30 @@ impl Tab {
         self.editor.document.is_modified() || self.format_changed
     }
 
+    /// Whether closing the tab would lose something. Before a file is there, nothing can be
+    /// typed. While it is read again, the old text still counts.
+    pub fn has_unsaved_text(&self) -> bool {
+        self.is_modified() && self.loading.as_ref().is_none_or(|loading| loading.reload)
+    }
+
+    /// A binary file that the user did not want to edit. It must stay as it is.
+    pub fn is_protected(&self) -> bool {
+        self.binary && self.editor.read_only && !self.editor.document.is_modified()
+    }
+
+    /// What is done to a text before it is saved.
+    pub fn clean_up(&mut self, rules: &Rules, settings: &Settings) {
+        if self.editor.read_only {
+            return;
+        }
+        if rules.trim_trailing.unwrap_or(settings.trim_trailing) {
+            self.editor.trim_trailing();
+        }
+        if rules.final_line_break.unwrap_or(settings.final_line_break) {
+            self.editor.add_final_line_break();
+        }
+    }
+
     /// An empty text without a name. Another file can take its place.
     pub fn is_unused(&self) -> bool {
         self.path.is_none()
@@ -145,7 +175,6 @@ impl Tab {
     /// For the recovery folder and for the next start.
     pub fn saved_tab(&self) -> SavedTab {
         let primary = self.editor.primary();
-        let has_unsaved_text = self.loading.is_none() && self.is_modified();
         SavedTab {
             path: self.path.clone(),
             number: self.number,
@@ -155,7 +184,8 @@ impl Tab {
             head: primary.head,
             top_line: self.editor.view.top_line(),
             language: self.language.clone(),
-            text: has_unsaved_text.then(|| format!("{}.txt", self.id)),
+            text: self.has_unsaved_text().then(|| format!("{}.txt", self.id)),
+            stamp: self.stamp,
         }
     }
 
@@ -168,7 +198,11 @@ impl Tab {
             encoding: self.encoding,
             line_ending: self.line_ending,
             // The dialog has asked before another file is overwritten.
-            expected: self.stamp.filter(|_| is_same),
+            expected: match self.stamp {
+                _ if !is_same => Expected::Anything,
+                Some(stamp) => Expected::Version(stamp),
+                None => Expected::Missing,
+            },
             allow_loss: false,
         }
     }

@@ -16,7 +16,7 @@ use crate::{
     actions::{Action, Shortcut, Shortcuts},
     i18n::{self, text},
     platform::{self, Command},
-    settings::{self, Mode, Settings, UiLanguage},
+    settings::{self, Mode, NewTabs, Settings, UiLanguage},
     text::encoding::{Encoding, LineEnding},
     ui::{
         icons::Icon,
@@ -418,6 +418,15 @@ impl Cards<'_> {
             });
             self.switch(ui, texts.always_show_tabs, "", |s| &mut s.always_show_tabs);
         }
+        let places = [
+            (NewTabs::Next, texts.new_tabs_next.to_owned()),
+            (NewTabs::End, texts.new_tabs_end.to_owned()),
+        ];
+        let current = self.app.settings.new_tabs;
+        let entries = choices(&places, current, |settings, place| {
+            settings.new_tabs = place
+        });
+        self.dropdown(ui, texts.new_tabs, "", entries);
         self.switch(ui, texts.show_status_bar, "", |s| &mut s.status_bar);
         let languages = [
             (UiLanguage::System, texts.theme_system.to_owned()),

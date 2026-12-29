@@ -106,7 +106,7 @@ impl App {
         let found = &self.memory.update_found;
         let show = is_newer(found)
             && self.memory.update_dismissed != *found
-            && self.settings.check_updates;
+            && (self.settings.check_updates || self.updates.asked);
         show.then_some(found)
     }
 }
@@ -126,5 +126,20 @@ mod tests {
         assert!(!is_newer(env!("CARGO_PKG_VERSION")));
         assert!(!is_newer(""));
         assert!(numbers("0.10.0") > numbers("0.9.9"));
+    }
+
+    #[test]
+    fn asking_by_hand_always_gets_an_answer() {
+        let settings = crate::settings::Settings {
+            check_updates: false,
+            ..Default::default()
+        };
+        let mut app = App::for_test(&egui::Context::default(), settings);
+        app.updates.running = true; // no question to the network
+        app.memory.update_found = "999.0.0".to_owned();
+        assert_eq!(app.update_to_show(), None);
+        app.check_updates_now();
+        app.update_answer(Ok(r#"{"tag_name": "v999.0.1"}"#.to_owned()));
+        assert_eq!(app.update_to_show(), Some("999.0.1"));
     }
 }

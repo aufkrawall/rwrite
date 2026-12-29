@@ -33,6 +33,15 @@ pub enum UiLanguage {
     German,
 }
 
+/// Where a new tab goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NewTabs {
+    /// Right beside the current one.
+    #[default]
+    Next,
+    End,
+}
+
 macro_rules! names {
     ($type:ident: $($value:ident $name:literal)*) => {
         impl Value for $type {
@@ -53,6 +62,7 @@ trait Value: Sized {
 }
 
 names!(Mode: System "system" Light "light" Dark "dark");
+names!(NewTabs: Next "next" End "end");
 names!(UiLanguage: System "system" English "en" German "de");
 
 impl Value for bool {
@@ -222,6 +232,7 @@ settings! {
     toolbar_buttons: Vec<Option<Action>> = default_toolbar(), "toolbar-buttons";
     status_bar: bool = true, "status-bar";
     always_show_tabs: bool = false, "always-show-tabs";
+    new_tabs: NewTabs = NewTabs::Next, "new-tabs";
 
     font: Option<EditorFont> = None, "font";
     /// In printer's points.
@@ -489,6 +500,7 @@ mod tests {
             }),
             font_size: 12.5,
             wrap: false,
+            new_tabs: NewTabs::End,
             toolbar_buttons: vec![Some(Action::Save), None, Some(Action::Undo)],
             new_encoding: Encoding::ALL[6],
             new_line_ending: LineEnding::Cr,

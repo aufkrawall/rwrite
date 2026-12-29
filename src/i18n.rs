@@ -111,6 +111,8 @@ texts! {
     not_found_create: "{} does not exist yet. It is created when you save." | "{} existiert noch nicht. Die Datei wird beim Speichern angelegt.";
     changed_on_disk: "Another program has changed this file." | "Ein anderes Programm hat diese Datei geändert.";
     deleted_on_disk: "This file has been deleted or moved." | "Diese Datei wurde gelöscht oder verschoben.";
+    old_content: "The previous content is in {}." | "Der bisherige Inhalt ist in {}.";
+    not_kept: "Unsaved text could not be kept for the next start." | "Nicht gespeicherter Text konnte nicht für den nächsten Start aufbewahrt werden.";
     reload: "Reload" | "Neu laden";
     keep_mine: "Keep my version" | "Meine Version behalten";
     changed_while_editing: "The file has changed since it was opened. Saving overwrites the changes of the other program." | "Die Datei wurde seit dem Öffnen geändert. Beim Speichern werden die Änderungen des anderen Programms überschrieben.";
@@ -202,6 +204,9 @@ texts! {
     restore_session: "Reopen files at the start" | "Dateien beim Start wieder öffnen";
     restore_session_hint: "Unsaved text is kept as well, without asking when closing" | "Auch nicht gespeicherter Text bleibt erhalten, ohne Frage beim Schließen";
     one_window: "Open files in the existing window" | "Dateien im vorhandenen Fenster öffnen";
+    new_tabs: "Open new tabs" | "Neue Tabs öffnen";
+    new_tabs_next: "Next to the current tab" | "Neben dem aktuellen Tab";
+    new_tabs_end: "At the end of the tab bar" | "Am Ende der Tableiste";
     background: "Keep ready in the background" | "Im Hintergrund bereithalten";
     background_hint: "Opens even faster, for a few MB of memory" | "Öffnet noch schneller, für ein paar MB Arbeitsspeicher";
     updates: "Check for updates at the start" | "Beim Start nach Updates suchen";

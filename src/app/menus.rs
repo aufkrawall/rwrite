@@ -591,6 +591,9 @@ impl App {
                     self.reload(active, Some(encoding));
                 }
             }
+            Choice::SaveAs(_) | Choice::LineEnding(_) if self.tab().is_protected() => {
+                self.show_message(text().binary);
+            }
             Choice::SaveAs(encoding) => {
                 let tab = self.tab_mut();
                 tab.format_changed |= tab.encoding != encoding;

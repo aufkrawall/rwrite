@@ -175,8 +175,16 @@ impl App {
 
     pub(super) fn tab_bar(&mut self, ui: &mut Ui, rect: Rect) {
         let id = ui.scope_id().with("tab bar");
-        self.bar_background(ui, rect, id);
+        let free = self.bar_background(ui, rect, id);
+        self.reopen_with_middle_click(ui, &free);
         let _ = self.tabs_ui(ui, rect.with_min_x(rect.min.x + 6.0));
+    }
+
+    fn reopen_with_middle_click(&mut self, ui: &Ui, free: &Response) {
+        if free.middle_clicked() && self.is_enabled(Action::ReopenTab) {
+            self.page = None;
+            self.run(ui, Action::ReopenTab);
+        }
     }
 
     /// Returns where the tabs end.
@@ -412,6 +420,9 @@ impl App {
         let buttons = rect.max.x - 3.0 * CAPTION_BUTTON;
         let right = buttons - 30.0; // some space to grab the window
         let tabs = Rect::from_min_max(pos2(rect.min.x + 8.0, rect.min.y), pos2(right, rect.max.y));
+        // The shell moves the window here. Only the middle button is left for the program.
+        let free = ui.interact(rect, ui.scope_id().with("free title bar"), Sense::click());
+        self.reopen_with_middle_click(ui, &free);
         let end = self.tabs_ui(ui, tabs);
 
         let place = |index: usize| {

@@ -32,7 +32,7 @@ use crate::{
     editor::{Extras, Look},
     i18n::{self, fill, text},
     platform::{self, Command, Event, OpenRequest, PrintJob, Program, SystemTheme},
-    settings::{self, EditorFont, Memory, Mode, Settings, UiLanguage},
+    settings::{self, EditorFont, Memory, Mode, NewTabs, Settings, UiLanguage},
     syntax::Languages,
     text::{buffer::Buffer, encoding::Encoding, search::Matches},
     ui::{
@@ -44,7 +44,8 @@ use crate::{
 use complete::Completion;
 use dialogs::Dialog;
 use editorconfig::Rules;
-use files::{Read_, SaveProblem, SaveRequest, Stamp};
+pub use files::write_bytes;
+use files::{Expected, Read_, SaveProblem, SaveRequest, Stamp};
 use find::FindBar;
 use menus::{MenuKind, OpenMenu};
 use preferences::Page;
@@ -62,8 +63,12 @@ pub enum Job {
     Saved(u64, Box<SaveRequest>, Result<Stamp, SaveProblem>),
     /// The current state of files, or `None` if they do not exist.
     Stamps(Vec<(u64, Option<Stamp>)>),
-    /// Texts are in the recovery folder: the tabs and the versions of their texts.
-    Kept(Vec<(u64, u64)>),
+    /// Texts were written to the recovery folder.
+    Kept {
+        /// The tabs and the versions of their texts.
+        written: Vec<(u64, u64)>,
+        failed: Vec<u64>,
+    },
     Matches(u64, Option<Matches>),
     Fonts(Vec<EditorFont>),
     Update(Result<String, String>),
@@ -77,6 +82,9 @@ struct Closing {
 
 /// How long the window may wait for a small file, so that it opens with its content.
 const PATIENCE: Duration = Duration::from_millis(60);
+
+/// How long to wait after a recovery copy could not be written, such as on a full disk.
+const KEEP_AGAIN: Duration = Duration::from_secs(30);
 
 pub struct App {
     context: Context,
@@ -105,6 +113,8 @@ pub struct App {
     store: Option<Store>,
     keeping: bool,
     orphans: Vec<Orphan>,
+    /// Reopened sessions whose texts are not in the own recovery folder yet.
+    restored: Vec<Orphan>,
 
     menu: Option<OpenMenu>,
     /// The entry of the menu bar that the keyboard has reached with Alt.
@@ -242,6 +252,7 @@ impl App {
             store: None,
             keeping: false,
             orphans: Vec::new(),
+            restored: Vec::new(),
             menu: None,
             bar_entry: None,
             find: FindBar::default(),
@@ -326,7 +337,10 @@ impl App {
         let number = (1..).find(|n| !numbers.contains(n)).unwrap_or(1);
         let tab = Tab::new(self.next_id, number, &self.settings);
         self.next_id += 1;
-        let index = (self.active + 1).min(self.tabs.len());
+        let index = match self.settings.new_tabs {
+            NewTabs::Next => (self.active + 1).min(self.tabs.len()),
+            NewTabs::End => self.tabs.len(),
+        };
         self.tabs.insert(index, tab);
         self.activate(index);
         index
@@ -391,7 +405,12 @@ impl App {
             percent: 0,
             target,
             reload,
+            version: tab.editor.document.version(),
         });
+        if !reload {
+            // The file will take the place of this text, so nothing can be typed until then.
+            tab.editor.read_only = true;
+        }
         let id = tab.id;
         files::spawn(&self.jobs, &self.context, move |send| {
             let rules = Rules::for_file(&path);
@@ -454,13 +473,16 @@ impl App {
             Job::Loaded(id, result) => self.loaded(id, *result),
             Job::Saved(id, request, result) => self.saved(id, *request, result),
             Job::Stamps(stamps) => self.compare_stamps(stamps),
-            Job::Kept(tabs) => {
+            Job::Kept { written, failed } => {
                 self.keeping = false;
-                for (id, version) in tabs {
+                for (id, version) in written {
                     if let Some(tab) = self.by_id(id) {
                         tab.kept = Some(version);
+                        tab.keep_at = None;
                     }
                 }
+                self.keep_later(&failed);
+                self.delete_restored();
             }
             Job::Matches(number, matches) => self.find.take_matches(number, matches),
             Job::Fonts(fonts) => self.fonts = fonts,
@@ -485,6 +507,7 @@ impl App {
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 tab.notify(Notice::DoesNotExist);
+                tab.editor.read_only = false;
                 if let Some(path) = &tab.path {
                     tab.rules = Rules::for_file(path);
                     tab.line_ending = tab.rules.line_ending.unwrap_or(tab.line_ending);
@@ -503,6 +526,11 @@ impl App {
                 return;
             }
         };
+        if loading.reload && loading.version != tab.editor.document.version() {
+            // Something was typed in the meantime. It must not disappear without asking.
+            tab.notify(Notice::ChangedOnDisk);
+            return;
+        }
         let loaded = read.loaded;
         if loading.reload && loaded.buffer.len() < 64 << 20 {
             tab.editor.reload(&loaded.buffer);
@@ -516,6 +544,7 @@ impl App {
         }
         tab.rules = rules;
         tab.stamp = Some(read.stamp);
+        tab.binary = loaded.binary;
         tab.encoding = loaded.encoding;
         tab.format_changed = false;
         tab.line_ending = loaded
@@ -551,29 +580,20 @@ impl App {
 
     fn save(&mut self, index: usize) {
         let tab = &mut self.tabs[index];
-        if tab.saving || tab.loading.is_some() {
+        let is_new = tab.loading.as_ref().is_some_and(|loading| !loading.reload);
+        if tab.saving || is_new {
+            return;
+        }
+        if tab.is_protected() {
+            self.show_message(text().binary);
             return;
         }
         let Some(path) = tab.path.clone() else {
             self.save_as(index);
             return;
         };
-        if !tab.editor.read_only {
-            if tab
-                .rules
-                .trim_trailing
-                .unwrap_or(self.settings.trim_trailing)
-            {
-                tab.editor.trim_trailing();
-            }
-            if tab
-                .rules
-                .final_line_break
-                .unwrap_or(self.settings.final_line_break)
-            {
-                tab.editor.add_final_line_break();
-            }
-        }
+        let rules = tab.rules.clone();
+        tab.clean_up(&rules, &self.settings);
         let request = tab.save_request(path);
         self.start_saving(self.tabs[index].id, request);
     }
@@ -601,6 +621,7 @@ impl App {
     fn start_saving(&mut self, id: u64, request: SaveRequest) {
         if let Some(tab) = self.by_id(id) {
             tab.saving = true;
+            tab.loading = None; // what is saved is newer than what is read
             files::spawn(&self.jobs, &self.context, move |send| {
                 let result = files::save(&request);
                 send(Job::Saved(id, Box::new(request), result));
@@ -641,7 +662,11 @@ impl App {
                         let tab = &mut self.tabs[index];
                         if error.kind() == std::io::ErrorKind::PermissionDenied {
                             // The name of a new file would be lost otherwise.
-                            tab.path = Some(request.path);
+                            if tab.path.as_ref() != Some(&request.path) {
+                                tab.path = Some(request.path);
+                                tab.stamp = None;
+                                tab.editor.document.set_never_saved();
+                            }
                             tab.notify(Notice::NoPermission);
                         } else {
                             tab.notify(Notice::CannotSave(message(&error)));
@@ -681,7 +706,7 @@ impl App {
                 std::fs::create_dir_all(&folder)?;
                 files::save(&SaveRequest {
                     path: copy.clone(),
-                    expected: None,
+                    expected: Expected::Anything,
                     ..request.clone()
                 })?;
                 platform::run_as_administrator(&[
@@ -760,7 +785,7 @@ impl App {
         let modified: Vec<u64> = self
             .tabs
             .iter()
-            .filter(|tab| tabs.contains(&tab.id) && tab.is_modified() && tab.loading.is_none())
+            .filter(|tab| tabs.contains(&tab.id) && tab.has_unsaved_text())
             .map(|tab| tab.id)
             .collect();
         if modified.is_empty() || quit && self.settings.restore_session {
@@ -785,7 +810,7 @@ impl App {
         let next = self
             .tabs
             .iter()
-            .position(|tab| closing.tabs.contains(&tab.id) && tab.is_modified());
+            .position(|tab| closing.tabs.contains(&tab.id) && tab.has_unsaved_text());
         match next {
             Some(index) if self.tabs[index].saving => {}
             Some(index) => {
@@ -812,6 +837,7 @@ impl App {
             if let Some(store) = self.store.take() {
                 store.delete();
             }
+            self.restored.drain(..).for_each(Orphan::delete);
             self.closed.clear();
             self.page = None;
             self.find.close();
@@ -819,7 +845,26 @@ impl App {
             self.commands.push(Command::StayInBackground);
             return;
         }
-        self.end_session(true);
+        if let Err(error) = self.end_session(true) {
+            crate::trace(format_args!("session not kept: {error}"));
+            let unsaved = self.tabs.iter().filter(|tab| tab.has_unsaved_text());
+            let modified: Vec<u64> = unsaved.map(|tab| tab.id).collect();
+            if !modified.is_empty() {
+                // The texts exist only here, so this asks as without a session.
+                let text = text().not_kept;
+                self.errors.push(format!("{text} {}", message(&error)));
+                self.dialog = Some(Dialog::SaveChanges {
+                    modified,
+                    closing: tabs.to_vec(),
+                    quit,
+                });
+                return;
+            }
+            // Only the list of the files is lost. An old one must not come back.
+            if let Some(store) = self.store.take() {
+                store.delete();
+            }
+        }
         self.commands.push(Command::Close);
     }
 
@@ -864,8 +909,15 @@ impl App {
 
     fn restore(&mut self, orphan: Orphan) {
         let first = self.tabs.len();
+        let mut is_complete = true;
         for saved in &orphan.session.tabs {
-            self.restore_tab(&orphan, saved);
+            if let Err(error) = self.restore_tab(&orphan, saved) {
+                is_complete = false;
+                let name = saved.path.as_deref().map(|path| path.display().to_string());
+                let name = name.unwrap_or_else(|| text().untitled.to_owned());
+                let text = fill(text().cannot_open, &[&name]);
+                self.errors.push(format!("{text} {}", message(&error)));
+            }
         }
         // Until the next backup, the texts exist only in this program.
         for tab in &mut self.tabs[first..] {
@@ -876,13 +928,26 @@ impl App {
             self.activate((first + orphan.session.active).min(last));
         }
         self.keep_now();
-        orphan.delete();
+        // A text that could not be read stays on the disk.
+        if is_complete {
+            self.restored.push(orphan);
+            self.delete_restored();
+        }
     }
 
-    fn restore_tab(&mut self, orphan: &Orphan, saved: &SavedTab) {
+    /// Deletes the copies of reopened sessions once their texts are in the own folder.
+    fn delete_restored(&mut self) {
+        let is_kept = |tab: &Tab| !tab.has_unsaved_text() || tab.kept.is_some();
+        if self.tabs.iter().all(is_kept) {
+            self.restored.drain(..).for_each(Orphan::delete);
+        }
+    }
+
+    fn restore_tab(&mut self, orphan: &Orphan, saved: &SavedTab) -> std::io::Result<()> {
         let text = saved.text.as_ref().map(|name| orphan.text(name));
+        let text = text.transpose()?;
         if text.is_none() && saved.path.is_none() {
-            return;
+            return Ok(());
         }
         let mut tab = Tab::new(self.next_id, saved.number, &self.settings);
         self.next_id += 1;
@@ -892,12 +957,23 @@ impl App {
         tab.language = saved.language.clone();
         let index = self.tabs.len();
         let target = Target::View(saved.anchor, saved.head, saved.top_line);
-        if let Some(Ok(buffer)) = text {
+        if let Some(buffer) = text {
             tab.editor = crate::editor::Editor::new(buffer);
             tab.editor.document.set_never_saved();
             if let Some(path) = &tab.path {
                 tab.rules = Rules::for_file(path);
-                tab.stamp = Stamp::of(path).ok();
+                // Other programs may have worked on the file since then.
+                tab.stamp = saved.stamp;
+                match Stamp::of(path) {
+                    Ok(now) if saved.stamp != Some(now) => tab.notify(Notice::ChangedOnDisk),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        tab.notify(match saved.stamp {
+                            Some(_) => Notice::DeletedOnDisk,
+                            None => Notice::DoesNotExist,
+                        });
+                    }
+                    _ => {}
+                }
             }
             tab.set_options(&self.settings);
             tab.editor.select(saved.anchor, saved.head);
@@ -908,6 +984,7 @@ impl App {
             self.tabs.push(tab);
             self.load(index, target, Some(saved.encoding), false);
         }
+        Ok(())
     }
 
     fn session(&self, clean: bool) -> Session {
@@ -931,7 +1008,7 @@ impl App {
         let mut is_due = false;
         for tab in &mut self.tabs {
             let version = tab.editor.document.version();
-            if !tab.is_modified() || tab.loading.is_some() || tab.kept == Some(version) {
+            if !tab.has_unsaved_text() || tab.kept == Some(version) {
                 tab.keep_at = None;
                 continue;
             }
@@ -952,58 +1029,89 @@ impl App {
         }
     }
 
-    fn keep_now(&mut self) {
-        if self.keeping || !self.tabs.iter().any(Tab::is_modified) {
+    /// Tries it again after an error, but not all the time.
+    fn keep_later(&mut self, tabs: &[u64]) {
+        if tabs.is_empty() {
             return;
         }
-        if self.store.is_none() {
-            self.store = Store::create().ok();
+        let time = Instant::now() + KEEP_AGAIN;
+        for tab in self.tabs.iter_mut().filter(|tab| tabs.contains(&tab.id)) {
+            tab.keep_at = Some(time);
+        }
+        self.context.request_repaint_after(KEEP_AGAIN);
+    }
+
+    fn keep_now(&mut self) {
+        if self.keeping || !self.tabs.iter().any(Tab::has_unsaved_text) {
+            return;
         }
         let session = self.session(false);
-        let Some(store) = &self.store else { return };
-        let _ = store.write_list(&session);
-        let folder = store.folder().to_owned();
+        let writer = self.open_store().and_then(|store| {
+            store.write_list(&session)?;
+            Ok(store.writer())
+        });
         let texts: Vec<(u64, u64, Buffer)> = self
             .tabs
             .iter()
-            .filter(|tab| tab.is_modified() && tab.loading.is_none())
+            .filter(|tab| tab.has_unsaved_text())
             .map(|tab| (tab.id, tab.editor.document.version(), tab))
             .filter(|(_, version, tab)| tab.kept != Some(*version))
             .map(|(id, version, tab)| (id, version, tab.editor.buffer().clone()))
             .collect();
+        let writer = match writer {
+            Ok(writer) => writer,
+            Err(error) => {
+                crate::trace(format_args!("no recovery folder: {error}"));
+                let tabs: Vec<u64> = texts.iter().map(|(id, ..)| *id).collect();
+                self.keep_later(&tabs);
+                return;
+            }
+        };
         self.keeping = true;
         files::spawn(&self.jobs, &self.context, move |send| {
-            let mut kept = Vec::new();
+            let (mut written, mut failed) = (Vec::new(), Vec::new());
             for (id, version, buffer) in texts {
-                // After an error, such as a full disk, the next change tries it again.
-                let _ = Store::write_text(&folder, &format!("{id}.txt"), &buffer);
-                kept.push((id, version));
+                match writer.write(&format!("{id}.txt"), &buffer) {
+                    Ok(()) => written.push((id, version)),
+                    Err(error) => {
+                        crate::trace(format_args!("no recovery copy of tab {id}: {error}"));
+                        failed.push(id);
+                    }
+                }
             }
-            send(Job::Kept(kept));
+            send(Job::Kept { written, failed });
         });
     }
 
-    /// The last work before the process ends.
-    fn end_session(&mut self, asked: bool) {
+    fn open_store(&mut self) -> std::io::Result<&Store> {
+        let store = match self.store.take() {
+            Some(store) => store,
+            None => Store::create()?,
+        };
+        Ok(self.store.insert(store))
+    }
+
+    /// The last work before the process ends. After an error, the program can go on.
+    fn end_session(&mut self, asked: bool) -> std::io::Result<()> {
         let restore = self.settings.restore_session;
-        let has_text = self.tabs.iter().any(|tab| tab.is_modified());
+        let has_text = self.tabs.iter().any(Tab::has_unsaved_text);
         // Without a chance to ask, the texts are kept as after a crash.
         if restore || !asked && has_text {
-            if self.store.is_none() {
-                self.store = Store::create().ok();
-            }
+            let session = self.session(restore);
+            let texts: Vec<(String, Buffer)> = self
+                .tabs
+                .iter()
+                .filter_map(|tab| Some((tab.saved_tab().text?, tab.editor.buffer().clone())))
+                .collect();
+            self.open_store()?.write_all(&session, &texts)?;
             if let Some(store) = self.store.take() {
-                for tab in &self.tabs {
-                    if let Some(name) = tab.saved_tab().text {
-                        let _ = Store::write_text(store.folder(), &name, tab.editor.buffer());
-                    }
-                }
-                let _ = store.write_list(&self.session(restore));
                 store.leave();
             }
         } else if let Some(store) = self.store.take() {
             store.delete();
         }
+        self.restored.drain(..).for_each(Orphan::delete);
+        Ok(())
     }
 
     // Look.
@@ -1085,9 +1193,15 @@ impl App {
         match action {
             Action::Undo => editor.document.can_undo() && !editor.read_only,
             Action::Redo => editor.document.can_redo() && !editor.read_only,
-            Action::Save => tab.loading.is_none() && !tab.saving,
+            Action::Save => {
+                // Nothing to write, and writing could still change line endings.
+                let is_same = editor.read_only && !tab.is_modified() && tab.stamp.is_some();
+                tab.loading.is_none() && !tab.saving && !is_same
+            }
+            Action::ReadOnly => tab.loading.is_none(),
             Action::SaveAll => self.tabs.iter().any(Tab::is_modified),
-            Action::SaveAs | Action::Print | Action::Statistics => tab.loading.is_none(),
+            Action::SaveAs => tab.loading.is_none() && !tab.is_protected(),
+            Action::Print | Action::Statistics => tab.loading.is_none(),
             Action::Reload => has_path && tab.loading.is_none(),
             Action::CopyPath | Action::ShowInFolder => has_path,
             Action::CloseOthers | Action::NextTab | Action::PreviousTab => 1 < self.tabs.len(),
@@ -1512,7 +1626,9 @@ impl Program for App {
             }
             Event::SessionEnding => {
                 self.memory.save();
-                self.end_session(false);
+                if let Err(error) = self.end_session(false) {
+                    crate::trace(format_args!("session not kept: {error}"));
+                }
             }
             Event::WindowMoved(placement) => {
                 self.maximized = placement.maximized;
@@ -1533,7 +1649,8 @@ impl Program for App {
                     let name = path.display().to_string();
                     self.errors.push(fill(text().open_elsewhere, &[&name]));
                     self.closing = None;
-                } else if let Some(tab) = self.by_id(id) {
+                } else if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) {
+                    tab.clean_up(&Rules::for_file(&path), &self.settings);
                     let request = tab.save_request(path);
                     self.start_saving(id, request);
                 }

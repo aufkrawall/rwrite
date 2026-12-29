@@ -1,6 +1,7 @@
 # Recent log
 
 - 2026-12-29: First complete version: editor, setup, portable zip, Linux shell.
+- 2026-12-29: A review before 0.1.0 found ways to lose text; all are fixed and have tests in `src/app/bench.rs`, `files.rs`, `store.rs` and `encoding.rs`. Rules since then: `Tab::has_unsaved_text` decides what must not be lost, `Expected` says what may be overwritten, a tab is read-only until its file is there, and a recovery copy counts only once it was written.
 
 ## Open points
 

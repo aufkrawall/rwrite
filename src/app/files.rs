@@ -2,7 +2,7 @@
 
 use std::{
     fs::{self, File},
-    io::{self, Cursor, Read},
+    io::{self, Cursor, Read, Seek, Write},
     path::{Path, PathBuf},
     sync::{Weak, mpsc::Sender},
     time::SystemTime,
@@ -10,7 +10,8 @@ use std::{
 
 use super::Job;
 use crate::{
-    platform,
+    i18n::{fill, text},
+    platform, settings,
     text::{
         buffer::Buffer,
         encoding::{self, CodePage, Encoding, LineEnding, Loaded},
@@ -66,7 +67,7 @@ pub fn load(
     if LARGE < size {
         let mut start = vec![0; PREVIEW];
         let length = file.read(&mut start)?;
-        io::Seek::rewind(&mut file)?;
+        file.rewind()?;
         // The last line is probably not complete.
         let end = start[..length].iter().rposition(|b| *b == b'\n');
         start.truncate(end.unwrap_or(length));
@@ -95,6 +96,17 @@ pub fn load(
     })
 }
 
+/// What must be at the place of a file, so that saving does not destroy the work of others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Expected {
+    /// The user has agreed to overwrite whatever is there.
+    Anything,
+    /// The file did not exist.
+    Missing,
+    /// The file as it was read.
+    Version(Stamp),
+}
+
 #[derive(Clone)]
 pub struct SaveRequest {
     pub path: PathBuf,
@@ -103,8 +115,7 @@ pub struct SaveRequest {
     pub state: u64,
     pub encoding: Encoding,
     pub line_ending: LineEnding,
-    /// Of the file as it was read. If it has changed since, it is not overwritten.
-    pub expected: Option<Stamp>,
+    pub expected: Expected,
     /// Characters that the encoding does not have become question marks.
     pub allow_loss: bool,
 }
@@ -140,8 +151,12 @@ pub fn save(request: &SaveRequest) -> Result<Stamp, SaveProblem> {
     };
     let before = fs::metadata(&target).ok();
     if let Some(data) = &before {
-        let stamp = Stamp::of(&target)?;
-        if request.expected.is_some_and(|expected| expected != stamp) {
+        let is_expected = match request.expected {
+            Expected::Anything => true,
+            Expected::Missing => false,
+            Expected::Version(stamp) => stamp == Stamp::of(&target)?,
+        };
+        if !is_expected {
             return Err(SaveProblem::Changed);
         }
         if data.permissions().readonly() {
@@ -158,33 +173,104 @@ fn write(request: &SaveRequest, target: &Path, exists: bool) -> io::Result<()> {
     name.push(format!(".{}.tmp", std::process::id()));
     let new = target.with_file_name(name);
     let write_to = |file: &mut File| {
-        encoding::write(&request.buffer, request.encoding, request.line_ending, file)?;
-        file.sync_all()
+        encoding::write(&request.buffer, request.encoding, request.line_ending, file)
     };
     let created = File::options().write(true).create_new(true).open(&new);
     let mut file = match created {
         Ok(file) => file,
         // Nothing can be added to some folders, but the file itself can be written.
-        Err(_) if exists => return write_to(&mut overwrite(target)?),
+        Err(_) if exists => return rewrite(target, write_to),
         Err(error) => return Err(error),
     };
-    let result = write_to(&mut file);
+    let result = write_to(&mut file).and_then(|()| file.sync_all());
     drop(file);
     let result = result.and_then(|()| {
         if !exists {
             return fs::rename(&new, target);
         }
         // Another program may have the file open, so that it can be written, but not replaced.
-        platform::replace_file(&new, target).or_else(|_| write_to(&mut overwrite(target)?))
+        platform::replace_file(&new, target).or_else(|error| {
+            crate::trace(format_args!("not replaced, writing in place: {error}"));
+            if target.exists() {
+                rewrite(target, write_to)
+            } else {
+                fs::rename(&new, target) // Windows has stopped halfway
+            }
+        })
     });
-    if new.exists() {
+    // If the old file is gone, this is the only copy.
+    if new.exists() && (target.exists() || !exists) {
         let _ = fs::remove_file(&new);
     }
     result
 }
 
-fn overwrite(target: &Path) -> io::Result<File> {
-    File::options().write(true).truncate(true).open(target)
+/// Writes into a file that cannot be replaced. A copy of the old content brings it back if that
+/// fails, and stays on the disk if even this is not possible.
+pub fn rewrite(
+    target: &Path,
+    write_to: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
+    // Without truncating, so that the old content always has its space on the disk.
+    let mut file = File::options().write(true).open(target)?;
+    let copy = copy_aside(target)?;
+    let finish = |file: &mut File| {
+        let end = file.stream_position()?;
+        file.set_len(end)?;
+        file.sync_all()
+    };
+    let result = write_to(&mut file).and_then(|()| finish(&mut file));
+    if let Err(error) = result {
+        let mut restore = || {
+            file.rewind()?;
+            io::copy(&mut File::open(&copy)?, &mut file)?;
+            finish(&mut file)
+        };
+        if let Err(second) = restore() {
+            crate::trace(format_args!("old content not restored: {second}"));
+            let place = fill(text().old_content, &[&copy.display()]);
+            return Err(io::Error::other(format!("{place} {error}")));
+        }
+        let _ = fs::remove_file(&copy);
+        return Err(error);
+    }
+    let _ = fs::remove_file(&copy);
+    Ok(())
+}
+
+/// Beside the file, or in the folder of the program if nothing can be added there.
+fn copy_aside(target: &Path) -> io::Result<PathBuf> {
+    let time = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos());
+    let mut name = target.file_name().unwrap_or_default().to_owned();
+    name.push(format!(".{time}.bak"));
+    let copy_to = |path: PathBuf| {
+        let mut from = File::open(target)?;
+        let mut copy = File::options().write(true).create_new(true).open(&path)?;
+        let result = io::copy(&mut from, &mut copy).and_then(|_| copy.sync_all());
+        drop(copy);
+        if let Err(error) = result {
+            let _ = fs::remove_file(&path);
+            return Err(error);
+        }
+        Ok(path)
+    };
+    copy_to(target.with_file_name(&name)).or_else(|error| {
+        let folder = settings::state_folder().ok_or(error)?;
+        fs::create_dir_all(&folder)?;
+        copy_to(folder.join(&name))
+    })
+}
+
+/// For the part of the program that runs as administrator.
+pub fn write_bytes(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    if target.exists() {
+        return rewrite(target, |file| file.write_all(bytes));
+    }
+    let mut file = File::options().write(true).create_new(true).open(target)?;
+    file.write_all(bytes)?;
+    file.sync_all()
 }
 
 /// Runs on another thread and wakes the window up afterwards.
@@ -236,7 +322,7 @@ mod tests {
             state: 0,
             encoding: Encoding::Utf8,
             line_ending: LineEnding::CrLf,
-            expected: None,
+            expected: Expected::Anything,
             allow_loss: false,
         }
     }
@@ -249,7 +335,7 @@ mod tests {
         assert_eq!(fs::read(&path).expect("exists"), b"one\r\ntwo\r\n");
         assert_eq!(stamp.size, 10);
         let again = SaveRequest {
-            expected: Some(stamp),
+            expected: Expected::Version(stamp),
             ..request(path.clone(), "x")
         };
         save(&again).expect("saved");
@@ -257,6 +343,31 @@ mod tests {
         assert!(matches!(save(&again), Err(SaveProblem::Changed)));
         let count = fs::read_dir(&folder.0).expect("exists").count();
         assert_eq!(count, 1, "nothing is left behind");
+        let new = SaveRequest {
+            expected: Expected::Missing,
+            ..request(path.clone(), "y")
+        };
+        assert!(matches!(save(&new), Err(SaveProblem::Changed)));
+        assert_eq!(fs::read(&path).expect("exists"), b"x");
+    }
+
+    #[test]
+    fn writing_in_place_brings_the_old_content_back() {
+        let folder = Folder::new("in-place");
+        let path = folder.0.join("a.txt");
+        fs::write(&path, "the old text").expect("written");
+        for part in ["new", "a new text that is longer than the old one"] {
+            let result = rewrite(&path, |file| {
+                file.write_all(part.as_bytes())?;
+                Err(io::ErrorKind::StorageFull.into())
+            });
+            let kind = result.expect_err("disk is full").kind();
+            assert_eq!(kind, io::ErrorKind::StorageFull);
+            assert_eq!(fs::read(&path).expect("exists"), b"the old text");
+        }
+        write_bytes(&path, b"short").expect("written");
+        assert_eq!(fs::read(&path).expect("exists"), b"short");
+        assert_eq!(fs::read_dir(&folder.0).expect("exists").count(), 1);
     }
 
     #[test]

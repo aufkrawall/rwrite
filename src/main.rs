@@ -49,6 +49,11 @@ struct Arguments {
 }
 
 impl Arguments {
+    /// An ordinary start opens the files of the last time, whether windows are shared or not.
+    fn takes_over_sessions(&self) -> bool {
+        !self.new_window
+    }
+
     fn read(arguments: impl Iterator<Item = OsString>) -> Self {
         let mut result = Self::default();
         let mut position = None;
@@ -112,10 +117,7 @@ fn split_position(text: &str) -> Option<(&str, (usize, usize))> {
 
 /// The part that runs with the rights of an administrator: puts the text into the file.
 fn write_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    let text = std::fs::read(from)?;
-    let mut file = std::fs::File::create(to)?;
-    std::io::Write::write_all(&mut file, &text)?;
-    file.sync_all()
+    app::write_bytes(to, &std::fs::read(from)?)
 }
 
 fn main() -> ExitCode {
@@ -141,8 +143,9 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let options = start.window_options();
+    let is_first = arguments.takes_over_sessions();
     let result = platform::run(options, |context| {
-        Box::new(app::App::new(context, start, arguments.files, passes_on))
+        Box::new(app::App::new(context, start, arguments.files, is_first))
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -167,6 +170,8 @@ mod tests {
             position,
         };
         assert_eq!(read(&[]), Arguments::default());
+        assert!(read(&["Cargo.toml"]).takes_over_sessions());
+        assert!(!read(&["--new-window"]).takes_over_sessions());
         let found = read(&["--new-window", "--goto=3:4", "missing", "Cargo.toml"]);
         assert!(found.new_window);
         let expected = [request(&other, Some((3, 4))), request(&here, None)];

@@ -885,6 +885,14 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
             pointer_button(x, y, PointerButton::Primary, message != WM_NCLBUTTONUP);
             DONE
         }
+        // Windows has no use for this button in a title bar, but the tabs have one.
+        WM_NCMBUTTONDOWN | WM_NCMBUTTONUP | WM_NCMBUTTONDBLCLK
+            if FRAME.get() == Frame::Own && w.0 as u32 == HTCAPTION =>
+        {
+            let (x, y) = to_client(window, l);
+            pointer_button(x, y, PointerButton::Middle, message != WM_NCMBUTTONUP);
+            DONE
+        }
         WM_NCACTIVATE if FRAME.get() != Frame::System => {
             // -1 keeps Windows from drawing the old frame.
             default(window, message, w, LPARAM(-1))

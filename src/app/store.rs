@@ -10,9 +10,11 @@ use std::{
     fs::{self, File},
     io,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    sync::{Arc, Mutex, PoisonError},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use super::files::Stamp;
 use crate::{
     settings,
     text::{
@@ -35,6 +37,8 @@ pub struct SavedTab {
     pub language: Option<String>,
     /// The file with the text, if it is not saved.
     pub text: Option<String>,
+    /// The file that the text was made from, to notice changes of other programs.
+    pub stamp: Option<Stamp>,
 }
 
 /// What the list says.
@@ -49,6 +53,45 @@ pub struct Session {
 pub struct Store {
     folder: PathBuf,
     lock: File,
+    writer: Writer,
+}
+
+/// Writes texts on other threads. Once it is stopped, it writes nothing any more, so that an old
+/// text cannot take the place of the last one.
+#[derive(Clone)]
+pub struct Writer {
+    folder: PathBuf,
+    stopped: Arc<Mutex<bool>>,
+}
+
+impl Writer {
+    fn new(folder: &Path) -> Self {
+        Self {
+            folder: folder.to_owned(),
+            stopped: Arc::default(),
+        }
+    }
+
+    pub fn write(&self, name: &str, buffer: &Buffer) -> io::Result<()> {
+        let stopped = self.stopped.lock().unwrap_or_else(PoisonError::into_inner);
+        if *stopped {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        write_text(&self.folder, name, buffer)
+    }
+
+    /// Waits for the text that is being written.
+    fn set_stopped(&self, stop: bool) {
+        *self.stopped.lock().unwrap_or_else(PoisonError::into_inner) = stop;
+    }
+}
+
+fn write_text(folder: &Path, name: &str, buffer: &Buffer) -> io::Result<()> {
+    let new = folder.join(format!("{name}.new"));
+    let mut file = File::create(&new)?;
+    encoding::write(buffer, Encoding::Utf8, LineEnding::Lf, &mut file)?;
+    drop(file);
+    fs::rename(new, folder.join(name))
 }
 
 const LOCK: &str = "lock";
@@ -72,19 +115,34 @@ impl Store {
         fs::create_dir_all(&folder)?;
         let lock = File::create(folder.join(LOCK))?;
         lock.try_lock()?;
-        Ok(Self { folder, lock })
+        let writer = Writer::new(&folder);
+        Ok(Self {
+            folder,
+            lock,
+            writer,
+        })
     }
 
-    pub fn write_text(folder: &Path, name: &str, buffer: &Buffer) -> io::Result<()> {
-        let new = folder.join(format!("{name}.new"));
-        let mut file = File::create(&new)?;
-        encoding::write(buffer, Encoding::Utf8, LineEnding::Lf, &mut file)?;
-        drop(file);
-        fs::rename(new, folder.join(name))
+    pub fn writer(&self) -> Writer {
+        self.writer.clone()
     }
 
+    #[cfg(test)]
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// The last state of the program: all texts, and then the list of them. If one text cannot be
+    /// written, the others still are, because there may be no other chance.
+    pub fn write_all(&self, session: &Session, texts: &[(String, Buffer)]) -> io::Result<()> {
+        self.writer.set_stopped(true);
+        let mut result = Ok(());
+        for (name, buffer) in texts {
+            result = result.and(write_text(&self.folder, name, buffer));
+        }
+        result = result.and(self.write_list(session));
+        // After an error, the program goes on and needs its copies.
+        result.inspect_err(|_| self.writer.set_stopped(false))
     }
 
     pub fn write_list(&self, session: &Session) -> io::Result<()> {
@@ -97,6 +155,7 @@ impl Store {
     }
 
     pub fn delete(self) {
+        self.writer.set_stopped(true);
         drop(self.lock);
         delete(&self.folder);
     }
@@ -167,7 +226,11 @@ fn orphans_in(parent: &Path) -> Vec<Orphan> {
             });
         }
         let orphan = Orphan {
-            store: Store { folder, lock },
+            store: Store {
+                writer: Writer::new(&folder),
+                folder,
+                lock,
+            },
             session,
         };
         if orphan.session.tabs.is_empty() {
@@ -201,8 +264,24 @@ fn to_text(session: &Session) -> String {
         if let Some(name) = &tab.text {
             let _ = writeln!(text, "text = {name}");
         }
+        if let Some(stamp) = &tab.stamp {
+            let time = stamp
+                .modified
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+            let time = time.map_or(String::from("-"), |time| time.as_nanos().to_string());
+            let _ = writeln!(text, "stamp = {} {time}", stamp.size);
+        }
     }
     text
+}
+
+fn parse_stamp(text: &str) -> Option<Stamp> {
+    let (size, time) = text.split_once(' ')?;
+    let time = time.parse().ok().map(Duration::from_nanos_u128);
+    Some(Stamp {
+        modified: time.and_then(|time| UNIX_EPOCH.checked_add(time)),
+        size: size.parse().ok()?,
+    })
 }
 
 fn parse(text: &str) -> Session {
@@ -223,6 +302,7 @@ fn parse(text: &str) -> Session {
                 top_line: 0,
                 language: None,
                 text: None,
+                stamp: None,
             });
             continue;
         }
@@ -244,6 +324,7 @@ fn parse(text: &str) -> Session {
             }
             ("syntax", Some(tab)) => tab.language = Some(value.to_owned()),
             ("text", Some(tab)) => tab.text = Some(value.to_owned()),
+            ("stamp", Some(tab)) => tab.stamp = parse_stamp(value),
             _ => {}
         }
     }
@@ -269,12 +350,17 @@ mod tests {
             top_line: 2,
             language: Some(String::new()),
             text: Some("1.txt".into()),
+            stamp: Some(Stamp {
+                modified: Some(UNIX_EPOCH + Duration::new(1_800_000_000, 123_456_700)),
+                size: 12,
+            }),
         };
         let unnamed = SavedTab {
             path: None,
             number: 2,
             language: None,
             text: Some("../secret.txt".into()),
+            stamp: None,
             ..tab.clone()
         };
         let session = Session {
@@ -283,8 +369,18 @@ mod tests {
             tabs: vec![tab.clone(), unnamed],
         };
         assert_eq!(parse(&to_text(&session)), session);
-        store.write_list(&session).expect("written");
-        Store::write_text(store.folder(), "1.txt", &"text ä\n".into()).expect("written");
+        let late = store.writer();
+        late.write("1.txt", &"old".into()).expect("written");
+        let texts = [
+            ("missing/2.txt".to_owned(), "x".into()),
+            ("1.txt".to_owned(), "text ä\n".into()),
+        ];
+        assert!(store.write_all(&session, &texts).is_err());
+        let text = fs::read(store.folder().join("1.txt")).expect("exists");
+        assert_eq!(text, "text ä\n".as_bytes(), "the others are written");
+        store.write_all(&session, &texts[1..]).expect("written");
+        let result = late.write("1.txt", &"old".into());
+        assert!(result.is_err(), "an old text must not replace the last one");
         assert!(orphans_in(&parent).is_empty(), "it is still in use");
         store.leave();
         let mut found = orphans_in(&parent);

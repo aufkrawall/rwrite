@@ -13,6 +13,9 @@ pub enum Encoding {
     Utf8Bom,
     Utf16Le,
     Utf16Be,
+    /// Without a mark at the beginning, as some programs write it.
+    Utf16LeBare,
+    Utf16BeBare,
     Single(CodePage),
 }
 
@@ -82,11 +85,13 @@ impl CodePage {
 }
 
 impl Encoding {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Utf8,
         Self::Utf8Bom,
         Self::Utf16Le,
         Self::Utf16Be,
+        Self::Utf16LeBare,
+        Self::Utf16BeBare,
         Self::Single(CodePage::Windows1252),
         Self::Single(CodePage::Iso8859_1),
         Self::Single(CodePage::Iso8859_15),
@@ -107,6 +112,8 @@ impl Encoding {
             Self::Utf8Bom => "UTF-8 BOM",
             Self::Utf16Le => "UTF-16 LE",
             Self::Utf16Be => "UTF-16 BE",
+            Self::Utf16LeBare => "UTF-16 LE (no BOM)",
+            Self::Utf16BeBare => "UTF-16 BE (no BOM)",
             Self::Single(page) => match page {
                 CodePage::Windows1250 => "Windows-1250",
                 CodePage::Windows1251 => "Windows-1251",
@@ -135,7 +142,23 @@ impl Encoding {
             Self::Utf8Bom => &[0xEF, 0xBB, 0xBF],
             Self::Utf16Le => &[0xFF, 0xFE],
             Self::Utf16Be => &[0xFE, 0xFF],
-            Self::Utf8 | Self::Single(_) => &[],
+            Self::Utf8 | Self::Utf16LeBare | Self::Utf16BeBare | Self::Single(_) => &[],
+        }
+    }
+
+    /// The same encoding with or without a mark, as the file has it. An empty file keeps the one
+    /// that is wanted.
+    fn as_in(self, start: &[u8]) -> Self {
+        let pairs = [
+            (Self::Utf8Bom, Self::Utf8),
+            (Self::Utf16Le, Self::Utf16LeBare),
+            (Self::Utf16Be, Self::Utf16BeBare),
+        ];
+        let pair = pairs.iter().find(|(a, b)| self == *a || self == *b);
+        match pair {
+            Some((marked, _)) if start.starts_with(marked.mark()) => *marked,
+            Some((_, bare)) if !start.is_empty() => *bare,
+            _ => self,
         }
     }
 }
@@ -273,7 +296,8 @@ pub fn read(
 ) -> io::Result<Loaded> {
     let mut block = vec![0; BLOCK];
     let mut size = fill(file, &mut block)?;
-    let encoding_found = encoding.unwrap_or_else(|| detect(&block[..size]));
+    let start = &block[..size];
+    let encoding_found = encoding.map_or_else(|| detect(start), |wanted| wanted.as_in(start));
     let mut decoder = Decoder::new(encoding_found);
     let mark = encoding_found.mark();
     // With an encoding that was chosen by hand, a mark still is no part of the text.
@@ -342,9 +366,9 @@ fn detect(start: &[u8]) -> Encoding {
     let (even, odd) = (zeros(0), zeros(1));
     let pairs = sample.len() / 2;
     if 2 <= pairs && even == 0 && pairs * 7 / 10 < odd {
-        Encoding::Utf16Le
+        Encoding::Utf16LeBare
     } else if 2 <= pairs && odd == 0 && pairs * 7 / 10 < even {
-        Encoding::Utf16Be
+        Encoding::Utf16BeBare
     } else {
         Encoding::Utf8
     }
@@ -375,8 +399,12 @@ impl Decoder {
     fn decode(&mut self, bytes: &[u8], lines: &mut Lines) -> bool {
         match self.encoding {
             Encoding::Utf8 | Encoding::Utf8Bom => self.decode_utf8(bytes, lines),
-            Encoding::Utf16Le => self.decode_utf16(bytes, lines, u16::from_le_bytes),
-            Encoding::Utf16Be => self.decode_utf16(bytes, lines, u16::from_be_bytes),
+            Encoding::Utf16Le | Encoding::Utf16LeBare => {
+                self.decode_utf16(bytes, lines, u16::from_le_bytes)
+            }
+            Encoding::Utf16Be | Encoding::Utf16BeBare => {
+                self.decode_utf16(bytes, lines, u16::from_be_bytes)
+            }
             Encoding::Single(_) => {
                 if let Some(table) = &self.table {
                     self.text.clear();
@@ -503,8 +531,12 @@ pub fn write(
                 target.write_all(text.as_bytes())?;
                 continue;
             }
-            Encoding::Utf16Le => bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes)),
-            Encoding::Utf16Be => bytes.extend(text.encode_utf16().flat_map(u16::to_be_bytes)),
+            Encoding::Utf16Le | Encoding::Utf16LeBare => {
+                bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes))
+            }
+            Encoding::Utf16Be | Encoding::Utf16BeBare => {
+                bytes.extend(text.encode_utf16().flat_map(u16::to_be_bytes))
+            }
             Encoding::Single(page) => {
                 bytes.extend(text.chars().map(|c| page.encode(c).unwrap_or(b'?')));
             }
@@ -575,8 +607,18 @@ mod tests {
             .flat_map(u16::to_le_bytes)
             .collect();
         let loaded = load(&bytes);
-        assert_eq!(loaded.encoding, Encoding::Utf16Le);
+        assert_eq!(loaded.encoding, Encoding::Utf16LeBare);
         assert_eq!(loaded.buffer.to_string(), "some words");
+        assert_eq!(save(&loaded), bytes);
+        // Also if `.editorconfig` or the user has chosen the encoding.
+        let cursor = &mut Cursor::new(&bytes);
+        let loaded = read(
+            cursor,
+            Some(Encoding::Utf16Le),
+            CodePage::Windows1252,
+            |_| true,
+        );
+        assert_eq!(save(&loaded.expect("in memory")), bytes);
     }
 
     #[test]

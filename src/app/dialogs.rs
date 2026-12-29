@@ -5,7 +5,7 @@ use egui::{
     UiBuilder, pos2, vec2,
 };
 
-use super::{App, Closing, SaveRequest, tab::Notice, updates};
+use super::{App, Closing, SaveRequest, files::Expected, tab::Notice, updates};
 use crate::{
     actions::Action,
     i18n::{fill, text},
@@ -289,7 +289,7 @@ impl App {
                 });
                 match chosen {
                     Some(0) => {
-                        request.expected = None;
+                        request.expected = Expected::Anything;
                         self.start_saving(tab, request);
                     }
                     Some(_) => {}
