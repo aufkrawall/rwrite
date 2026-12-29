@@ -1,0 +1,8 @@
+/target/
+/dist/
+/temp/
+__pycache__/
+*.pdb
+*.dmp
+tool-paths.env
+debug-tool-manifest.json

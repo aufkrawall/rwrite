@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>rWrite</title>
+  <defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#3D8BE8"/><stop offset="1" stop-color="#1B4FA8"/></linearGradient></defs>
+  <rect x="20" y="20" width="216" height="216" rx="48" fill="url(#g)"/>
+  <rect x="60" y="76" width="136" height="20" rx="10" fill="#FFFFFF"/>
+  <rect x="60" y="118" width="110" height="20" rx="10" fill="#FFFFFF"/>
+  <rect x="60" y="160" width="64" height="20" rx="10" fill="#FFFFFF"/>
+  <rect x="144" y="146" width="16" height="48" rx="8" fill="#FFC857"/>
+</svg>

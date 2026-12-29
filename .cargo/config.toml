@@ -1,0 +1,9 @@
+# Links with the LLVM linker and the MinGW libraries that come with Rust, so neither Visual
+# Studio nor a separate MinGW is needed. See "Building" in README.md.
+[target.x86_64-pc-windows-gnullvm]
+linker = "rust-lld"
+rustflags = ["-Clinker-flavor=ld.lld", "-Clink-self-contained=yes"]
+
+# With Microsoft's toolchain: do not depend on the Visual C++ redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
