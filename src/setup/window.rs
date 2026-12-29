@@ -39,7 +39,7 @@ pub struct SetupWindow {
 fn colors(theme: &Theme) -> Command {
     Command::SetColors {
         dark: theme.dark,
-        title_bar: theme.chrome,
+        title_bar: theme.dialog_footer,
         text: theme.text,
         border: Color32::TRANSPARENT,
     }

@@ -26,3 +26,7 @@ The program gets `Event`s from the shell and gives `Command`s back, which run af
 ## Measured
 
 2026-12-29, release build, 16 threads, with `tools/measure.py`: window shown after 46 ms, with 16 busy processes after 52 ms. While a large build of another project was running too, it was 56 ms and about 250 ms (one start took 4.6 s while a disk search was also running). `main` to window took about 45 ms in all traced runs; the rest is Windows loading the process at normal priority, before `begin_fast_start` can raise it. Fewer or delayed DLL imports would be the next thing to try. Memory: 12.7 MB private memory, 42 MB working set. A 1 GB file shows its beginning at once, is complete after about 4 s and needs about its own size in memory. The program has 5.3 MB, of which 0.8 MB is own code; most of the rest is the text and drawing code of the fork.
+
+## Testing a real window
+
+Start a copy beside a `portable.txt`, always with `--new-window`, and talk only to windows of that process. Without it, the copy passes its files to the rWrite that the user has open and ends, and a search by window class finds the window of the user.

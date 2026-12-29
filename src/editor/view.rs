@@ -1347,7 +1347,6 @@ impl Editor {
         painter.rect_filled(rect, 0.0, look.background);
         let text = painter.with_clip_rect(sizes.text.intersect(rect));
         let left = sizes.text.min.x - self.view.scroll_x;
-        let right = sizes.text.max.x;
         let head = self.primary().head;
         let head_line = self.buffer().line_at(head);
         let row_rect = |line: &Line, from: f32, to: f32| {
@@ -1358,7 +1357,8 @@ impl Editor {
         if look.highlight_line && !self.has_selection() {
             for line in lines.iter().filter(|line| line.line == head_line) {
                 painter.rect_filled(
-                    row_rect(line, sizes.text.min.x, right),
+                    // The scroll bar is drawn above it.
+                    row_rect(line, rect.min.x, rect.max.x),
                     0.0,
                     look.current_line,
                 );

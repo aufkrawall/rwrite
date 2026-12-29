@@ -71,9 +71,7 @@ pub struct Theme {
     pub high_contrast: bool,
     /// Title bar, menu, toolbar and status bar.
     pub chrome: Color32,
-    /// Behind the tabs, and the tabs that are not selected. The selected one has the color of the
-    /// text area.
-    pub tab_strip: Color32,
+    /// Tabs that are not selected. The selected one has the color of the text area.
     pub tab: Color32,
     /// The text area and the active tab.
     pub content: Color32,
@@ -208,19 +206,18 @@ impl Theme {
         let colors = scheme_colors(scheme, dark);
         let content = rgb(colors.background);
         let accent = accent_for(system.accent, system.dark, dark);
-        // The scheme with a black text area needs a lighter one.
-        let tab_strip = match dark {
-            true if luminance(content) < 0.005 => rgb(0x2E2E2E),
-            true => rgb(0x0C0C0C),
-            false => rgb(0xD6D6D6),
+        // One surface for everything around the text area, far enough from its color.
+        let chrome = match dark {
+            true if luminance(content) < 0.005 => rgb(0x242424),
+            true => rgb(0x181818),
+            false => rgb(0xE8E8E8),
         };
         let mut theme = if dark {
             Self {
                 dark,
                 high_contrast: false,
-                chrome: rgb(0x202020),
-                tab_strip,
-                tab: mix(tab_strip, content, 0.6),
+                chrome,
+                tab: mix(chrome, content, 0.5),
                 content,
                 text: rgb(0xFFFFFF),
                 text_secondary: rgb(0xC8C8C8),
@@ -252,9 +249,8 @@ impl Theme {
             Self {
                 dark,
                 high_contrast: false,
-                chrome: rgb(0xF3F3F3),
-                tab_strip,
-                tab: mix(tab_strip, content, 0.4),
+                chrome,
+                tab: mix(chrome, content, 0.4),
                 content,
                 text: rgb(0x1B1B1B),
                 text_secondary: rgb(0x5D5D5D),
@@ -303,7 +299,6 @@ impl Theme {
             dark: luminance(background) < 0.5,
             high_contrast: true,
             chrome: background,
-            tab_strip: background,
             tab: background,
             content: background,
             text,
@@ -649,7 +644,7 @@ mod tests {
                     check("accent".into(), theme.on_accent, theme.accent, 4.0);
                     check("secondary".into(), theme.text_secondary, theme.chrome, 4.5);
                     check("tab".into(), theme.text_secondary, theme.tab, 4.5);
-                    check("tab bar".into(), theme.content, theme.tab_strip, 1.25);
+                    check("tab bar".into(), theme.content, theme.chrome, 1.1);
                 }
             }
         }

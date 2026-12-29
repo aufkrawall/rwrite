@@ -252,6 +252,16 @@ fn pictures() {
             bench.save(&folder, &format!("{name}-settings-{section}"));
         }
 
+        let bench = Bench::with_size(
+            Settings {
+                always_show_tabs: true,
+                ..base(mode)
+            },
+            size,
+            1.5,
+        );
+        bench.save(&folder, &format!("{name}-empty"));
+
         let mut bench = start(Settings {
             wrap: false,
             ..base(mode)

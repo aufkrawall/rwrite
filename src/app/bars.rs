@@ -159,7 +159,6 @@ impl App {
     }
 
     pub(super) fn tab_bar(&mut self, ui: &mut Ui, rect: Rect) {
-        ui.painter().rect_filled(rect, 0.0, self.theme.tab_strip);
         let _ = self.tabs_ui(ui, rect.with_min_x(rect.min.x + 6.0));
     }
 
@@ -229,10 +228,11 @@ impl App {
             };
             if is_active {
                 painter.rect_filled(place, round, self.theme.content);
-                // Cut from the same rounded shape, so that the line follows the corners.
-                let line = place.with_max_y(place.min.y + 2.5);
-                let line = painter.with_clip_rect(line.intersect(area));
-                line.rect_filled(place, round, self.theme.accent);
+                if 1 < self.tabs.len() {
+                    let ends = place.shrink2(vec2(RADIUS_LARGE + 2.0, 0.0));
+                    let line = ends.with_max_y(place.min.y + 2.0);
+                    painter.rect_filled(line, 1.0, self.theme.accent);
+                }
             } else {
                 // A small gap keeps the tabs apart.
                 let inner = place.shrink2(vec2(1.0, 0.0));
@@ -375,7 +375,6 @@ impl App {
 
     /// The own title bar with the tabs in it.
     pub(super) fn title_bar(&mut self, ui: &mut Ui, rect: Rect) {
-        ui.painter().rect_filled(rect, 0.0, self.theme.tab_strip);
         let buttons = rect.max.x - 3.0 * CAPTION_BUTTON;
         let right = buttons - 30.0; // some space to grab the window
         let tabs = Rect::from_min_max(pos2(rect.min.x + 8.0, rect.min.y), pos2(right, rect.max.y));
