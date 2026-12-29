@@ -19,10 +19,66 @@ struct Start {
     line: usize,
 }
 
+/// A part of the text, and what is known about its lines.
+#[derive(Clone)]
+struct Piece {
+    text: Arc<str>,
+    breaks: u32,
+    /// About how many columns are before the first line break, between two of them at most, and
+    /// behind the last one. Without a line break, all of them are in `last`.
+    first: u32,
+    inner: u32,
+    last: u32,
+}
+
+/// About how many columns a byte takes, so that the sum over a line fits its characters.
+fn columns(byte: u8) -> u32 {
+    match byte {
+        b'\t' => 4,
+        0x80..=0xBF => 0, // continues a character
+        0xE3..=0xFF => 2, // begins one that is mostly wide, like those of Chinese
+        _ => 1,
+    }
+}
+
+impl From<&str> for Piece {
+    fn from(text: &str) -> Self {
+        let mut piece = Self {
+            text: text.into(),
+            breaks: 0,
+            first: 0,
+            inner: 0,
+            last: 0,
+        };
+        for byte in text.bytes() {
+            if byte == b'\n' {
+                if piece.breaks == 0 {
+                    piece.first = piece.last;
+                } else {
+                    piece.inner = piece.inner.max(piece.last);
+                }
+                piece.breaks += 1;
+                piece.last = 0;
+            } else {
+                piece.last += columns(byte);
+            }
+        }
+        piece
+    }
+}
+
+impl std::ops::Deref for Piece {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
 #[derive(Clone)]
 pub struct Buffer {
     /// Never empty. Only the piece of an empty buffer is empty.
-    pieces: Vec<Arc<str>>,
+    pieces: Vec<Piece>,
     /// Where each piece starts, and at last where the text ends.
     starts: Vec<Start>,
 }
@@ -60,7 +116,7 @@ impl From<&str> for Buffer {
 /// Collects a buffer from text that arrives in parts.
 #[derive(Default)]
 pub struct Builder {
-    pieces: Vec<Arc<str>>,
+    pieces: Vec<Piece>,
     open: String,
 }
 
@@ -76,13 +132,13 @@ impl Builder {
         self.open.push_str(text);
     }
 
-    fn push_shared(&mut self, piece: &Arc<str>) {
+    fn push_shared(&mut self, piece: &Piece) {
         // Small rests are merged, so that many edits do not leave many tiny pieces.
         if piece.len() < PIECE / 4 || (!self.open.is_empty() && self.open.len() < PIECE / 4) {
             self.push(piece);
         } else {
             self.close();
-            self.pieces.push(Arc::clone(piece));
+            self.pieces.push(piece.clone());
         }
     }
 
@@ -125,7 +181,7 @@ impl Buffer {
         let mut at = self.starts[first];
         for piece in &self.pieces[first..] {
             at.byte += piece.len();
-            at.line += count_lines(piece);
+            at.line += piece.breaks as usize;
             self.starts.push(at);
         }
     }
@@ -141,6 +197,42 @@ impl Buffer {
     /// At least 1. A `\n` at the end starts another, empty line.
     pub fn line_count(&self) -> usize {
         self.starts[self.pieces.len()].line + 1
+    }
+
+    /// A position in the line that probably needs the most room.
+    pub fn widest_line(&self) -> usize {
+        let mut widest = (0, 0);
+        let mut inside = None;
+        let mut open = 0;
+        for (index, piece) in self.pieces.iter().enumerate() {
+            if piece.breaks == 0 {
+                open += piece.last as usize;
+                continue;
+            }
+            let start = self.starts[index].byte;
+            let first = open + piece.first as usize;
+            if widest.0 < first {
+                (widest, inside) = ((first, start), None);
+            }
+            if widest.0 < piece.inner as usize {
+                (widest, inside) = ((piece.inner as usize, start), Some(index));
+            }
+            open = piece.last as usize;
+        }
+        if widest.0 < open {
+            return self.len();
+        }
+        let Some(index) = inside else { return widest.1 };
+        // Between two line breaks of this piece.
+        let mut at = widest.1;
+        for line in self.pieces[index].split_inclusive('\n') {
+            let width: u32 = line.trim_end_matches('\n').bytes().map(columns).sum();
+            if at != widest.1 && width as usize == widest.0 {
+                return at;
+            }
+            at += line.len();
+        }
+        widest.1
     }
 
     /// The piece that has the character behind `position`, or the last piece.
@@ -369,6 +461,10 @@ mod tests {
 
     fn check(buffer: &Buffer, expected: &str) {
         assert_eq!(buffer.to_string(), expected);
+        let width = |line: &str| line.bytes().map(columns).sum::<u32>();
+        let widest = expected.split('\n').map(width).max();
+        let found = buffer.line(buffer.line_at(buffer.widest_line()));
+        assert_eq!(Some(width(&found)), widest);
         assert_eq!(buffer.len(), expected.len());
         let lines: Vec<&str> = expected.split('\n').collect();
         assert_eq!(buffer.line_count(), lines.len());

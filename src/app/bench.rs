@@ -253,6 +253,15 @@ fn pictures() {
         }
 
         let mut bench = start(Settings {
+            wrap: false,
+            ..base(mode)
+        });
+        bench.open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/i18n.rs"));
+        bench.run(Action::ToggleBookmark);
+        bench.settle();
+        bench.save(&folder, &format!("{name}-bars"));
+
+        let mut bench = start(Settings {
             compact: true,
             ..base(mode)
         });
@@ -535,4 +544,64 @@ mod tests {
             }
         }
     }
+}
+
+/// Both scroll bars are visible at rest, work with the mouse, and leave the last line free.
+#[test]
+fn scroll_bars() {
+    let file = std::env::temp_dir().join(format!("rwrite-bars-{}.txt", std::process::id()));
+    // The widest line is far below the first page.
+    let mut text = "short\n".repeat(500);
+    text.push_str(&"wide ".repeat(100));
+    text.push_str("\n\nend");
+    std::fs::write(&file, text).expect("temporary folder");
+    let mut bench = Bench::new(Settings {
+        wrap: false,
+        check_updates: false,
+        ..Settings::default()
+    });
+    bench.open(&file);
+    std::fs::remove_file(&file).expect("exists");
+    let colors = bench.app.theme.editor.scroll;
+    let width = bench.size.x as usize;
+    let is_thumb = |bench: &Bench, x: f32, y: f32| {
+        let [b, g, r, _] = bench.pixels[y as usize * width + x as usize].to_le_bytes();
+        let color = egui::Color32::from_rgb(r, g, b);
+        color == colors.thumb || color == colors.active
+    };
+    let bottom = bench.size.y - crate::ui::theme::STATUS_BAR;
+    let edge = bench.size.x;
+    let (right, low) = (edge - 7.0, bottom - 7.0);
+    let top = (0..600).find(|y| is_thumb(&bench, right, *y as f32));
+    let top = top.expect("the vertical bar is visible") as f32;
+    assert!(is_thumb(&bench, 20.0, low), "the horizontal bar is visible");
+    assert!(!is_thumb(&bench, right, bottom - 30.0));
+
+    let drag = |bench: &mut Bench, from: Pos2, to: Pos2| {
+        bench.frame(vec![Event::PointerMoved(from)]);
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        bench.frame(vec![button(from, true)]);
+        bench.frame(vec![Event::PointerMoved(to)]);
+        bench.frame(vec![button(to, false)]);
+        bench.frame(vec![Event::PointerMoved(pos2(300.0, 300.0))]);
+    };
+    drag(&mut bench, pos2(right, top + 5.0), pos2(right, bottom));
+    assert!(is_thumb(&bench, right, bottom - 24.0), "the end is reached");
+    assert!(450 < bench.app.tab().editor.view.top_line());
+    drag(&mut bench, pos2(20.0, low), pos2(edge, low));
+    assert!(is_thumb(&bench, edge - 24.0, low));
+    assert!(!is_thumb(&bench, 20.0, low));
+    drag(&mut bench, pos2(right, bottom - 24.0), pos2(right, 0.0));
+    assert_eq!(bench.app.tab().editor.view.top_line(), 0);
+
+    // Without the wide line, there is nothing to scroll to the side.
+    bench.run(Action::SelectAll);
+    bench.text("one line");
+    bench.frame(Vec::new());
+    assert!(!is_thumb(&bench, 20.0, low) && !is_thumb(&bench, right, top + 5.0));
 }

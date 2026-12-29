@@ -7,6 +7,7 @@ use egui::{
 
 use super::{
     icons::{self, Icon},
+    scroll::{SCROLL_BAR, ScrollBar, ScrollColors},
     theme::{FONT, FONT_SMALL, RADIUS, RADIUS_LARGE, Theme},
     widgets::{body, small, text_width},
 };
@@ -359,8 +360,10 @@ fn level_ui<T: Clone>(
         .constrain(false)
         .fade_in(false)
         .show(context, |ui| {
-            let size = menu_size(ui, entries);
+            let mut size = menu_size(ui, entries);
             let height = size.y.min(screen.height());
+            let bar_width = if height < size.y { SCROLL_BAR } else { 0.0 };
+            size.x += bar_width;
             let rect = if level == 0 {
                 let x = anchor.min.x.min(screen.max.x - size.x).max(screen.min.x);
                 let below = anchor.max.y;
@@ -409,6 +412,23 @@ fn level_ui<T: Clone>(
                     .max(top + ROW + 2.0 * PADDING - height);
             }
             path.scroll[level] = path.scroll[level].clamp(0.0, hidden.max(0.0));
+            if 0.0 < hidden {
+                let track = rect.with_min_x(rect.max.x - bar_width);
+                let bar = ScrollBar {
+                    id: id.with("bar"),
+                    track: track.shrink2(vec2(0.0, RADIUS_LARGE)),
+                    horizontal: false,
+                    size: height / size.y,
+                    position: path.scroll[level] / hidden,
+                };
+                let colors = ScrollColors {
+                    track: theme.menu,
+                    ..theme.editor.scroll
+                };
+                if let Some(position) = bar.paint(ui, &painter, colors) {
+                    path.scroll[level] = position * hidden;
+                }
+            }
 
             let clip = rect.shrink2(vec2(0.0, 1.0));
             let painter = painter.with_clip_rect(clip);
@@ -416,7 +436,7 @@ fn level_ui<T: Clone>(
             for (index, entry) in entries.iter().enumerate() {
                 let row = Rect::from_min_size(
                     pos2(rect.min.x + PADDING, y),
-                    vec2(rect.width() - 2.0 * PADDING, height_of(entry)),
+                    vec2(rect.width() - 2.0 * PADDING - bar_width, height_of(entry)),
                 );
                 y += height_of(entry);
                 if !clip.intersects(row) {

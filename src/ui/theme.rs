@@ -12,6 +12,7 @@ use egui::{
 use crate::{
     platform::{Hinting, SystemTheme, TextSmoothing},
     syntax::Style,
+    ui::scroll::ScrollColors,
 };
 
 pub const MENU_BAR: f32 = 32.0;
@@ -115,6 +116,7 @@ pub struct EditorColors {
     pub faint: Color32,
     pub changed: Color32,
     pub saved: Color32,
+    pub scroll: ScrollColors,
     pub styles: HashMap<Style, Color32>,
 }
 
@@ -154,9 +156,9 @@ struct SchemeColors {
 fn scheme_colors(scheme: Scheme, dark: bool) -> SchemeColors {
     #[rustfmt::skip]
     let (background, text, palette) = match (scheme, dark) {
-        (Scheme::Standard, true) => (0x272727, 0xE4E4E4, [
-            0x7FA37F, 0xDDA07F, 0xE8C98A, 0xB5CEA8, 0x6CB2F0, 0x5EC9B4, 0xDCDCAA, 0x7FC4E8,
-            0xC08FCB, 0xA8D3F0, 0x9CD2F5, 0x6CB2F0, 0x7CBDF5, 0xD0A98A, 0x62B5F5,
+        (Scheme::Standard, true) => (0x272727, 0xFFFFFF, [
+            0x9CC79C, 0xF5BA9A, 0xF7DA9C, 0xCBE6BD, 0x8ACBFF, 0x78E2CD, 0xF0F0BC, 0x9ADAFA,
+            0xDDB0E8, 0xC2E4FC, 0xB4E0FF, 0x8ACBFF, 0x9AD2FF, 0xE8C3A5, 0x80C8FF,
         ]),
         (Scheme::Standard, false) => (0xFFFFFF, 0x1B1B1B, [
             0x4B7F4B, 0xA3391A, 0xB06A00, 0x116644, 0x0451A5, 0x1F7A8C, 0x795E26, 0x0A5FA8,
@@ -325,6 +327,11 @@ impl Theme {
                 faint: disabled,
                 changed: link,
                 saved: disabled,
+                scroll: ScrollColors {
+                    track: mix(background, text, 0.2),
+                    thumb: text,
+                    active: selection,
+                },
                 styles: HashMap::new(),
             },
         }
@@ -514,6 +521,11 @@ fn editor_colors(colors: &SchemeColors, dark: bool, accent: Color32) -> EditorCo
         faint: mix(background, text, 0.17),
         changed: rgb(if dark { 0xD6A33A } else { 0xE0A100 }),
         saved: rgb(if dark { 0x5FA35F } else { 0x6BB06B }),
+        scroll: ScrollColors {
+            track: mix(background, text, if dark { 0.09 } else { 0.06 }),
+            thumb: mix(background, text, 0.62),
+            active: mix(background, text, 0.85),
+        },
         styles: [
             (Style::Comment, comment),
             (Style::String, string),
@@ -610,6 +622,14 @@ mod tests {
                     check("text".into(), editor.text, theme.content, 5.0);
                     check("selected".into(), editor.text, editor.selection, 3.5);
                     check("gutter".into(), editor.gutter, theme.content, 2.0);
+                    let scroll = editor.scroll;
+                    check("scroll bar".into(), scroll.thumb, scroll.track, 3.0);
+                    check(
+                        "scroll bar, active".into(),
+                        scroll.active,
+                        scroll.track,
+                        3.0,
+                    );
                     check("accent".into(), theme.on_accent, theme.accent, 4.0);
                     check("secondary".into(), theme.text_secondary, theme.chrome, 4.5);
                 }

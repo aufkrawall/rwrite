@@ -2,7 +2,10 @@
 
 use std::rc::Rc;
 
-use egui::{Align2, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
+use egui::{
+    Align2, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2,
+    scroll_area::ScrollBarVisibility, vec2,
+};
 
 use super::{
     App,
@@ -18,6 +21,7 @@ use crate::{
     ui::{
         icons::Icon,
         menu::Entry,
+        scroll::{SCROLL_BAR, ScrollBar},
         theme::{Scheme, bold},
         widgets::{self, body, small},
     },
@@ -312,7 +316,14 @@ impl App {
         ui.scope_builder(
             UiBuilder::new().id_salt(page.section as u8).max_rect(area),
             |ui| {
-                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                let bar_id = ui.scope_id().with("bar");
+                let mut page_area = ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden);
+                if let Some(offset) = ui.data_mut(|data| data.remove_temp(bar_id)) {
+                    page_area = page_area.vertical_scroll_offset(offset);
+                }
+                let shown = page_area.show(ui, |ui| {
                     let width = (ui.available_width() - 28.0).clamp(100.0, 820.0);
                     ui.set_max_width(width);
                     ui.spacing_mut().item_spacing.y = 4.0;
@@ -339,6 +350,21 @@ impl App {
                     menu = cards.menu;
                     ui.add_space(20.0);
                 });
+                let view = shown.inner_rect;
+                let hidden = shown.content_size.y - view.height();
+                if 0.5 < hidden {
+                    let bar = ScrollBar {
+                        id: bar_id,
+                        track: view.with_min_x(view.max.x - SCROLL_BAR),
+                        horizontal: false,
+                        size: view.height() / shown.content_size.y,
+                        position: (shown.state.clamped_offset().y / hidden).clamp(0.0, 1.0),
+                    };
+                    if let Some(position) = bar.paint(ui, ui.painter(), theme.editor.scroll) {
+                        ui.data_mut(|data| data.insert_temp(bar_id, position * hidden));
+                        ui.ctx().request_repaint();
+                    }
+                }
             },
         );
         if !changes.is_empty() {

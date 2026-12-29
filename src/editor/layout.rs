@@ -91,7 +91,7 @@ pub fn break_line(
     rows
 }
 
-fn columns(char: char, column: usize, tab_width: usize) -> usize {
+pub fn columns(char: char, column: usize, tab_width: usize) -> usize {
     if char == '\t' {
         tab_width - column % tab_width
     } else {

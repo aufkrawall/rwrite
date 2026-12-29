@@ -12,12 +12,13 @@ use egui::{
 
 use super::{
     Editor, folding,
-    layout::{Row, Shown, break_line},
+    layout::{Row, Shown, break_line, columns},
     words,
 };
 use crate::{
     syntax::{Span, Style},
     text::document::Selection,
+    ui::scroll::{SCROLL_BAR, ScrollBar, ScrollColors},
 };
 
 /// Colors and choices for showing a text.
@@ -57,9 +58,9 @@ pub struct Look {
     pub changed: Color32,
     pub saved: Color32,
     pub accent: Color32,
+    pub on_accent: Color32,
     pub misspelled: Color32,
-    pub scroll_thumb: Color32,
-    pub scroll_track: Color32,
+    pub scroll: ScrollColors,
     pub styles: HashMap<Style, Color32>,
 }
 
@@ -144,8 +145,9 @@ pub struct View {
     rows: HashMap<usize, Rc<[Row]>>,
     row_key: RowKey,
     widths: HashMap<char, f32>,
-    /// The widest row that was seen.
+    /// The width of the widest line, and what it was measured for.
     widest: f32,
+    widest_key: RowKey,
     page: usize,
 }
 
@@ -193,6 +195,8 @@ impl View {
 #[derive(Clone, Copy)]
 struct Sizes {
     row: f32,
+    /// Above the letters, so that they are in the middle of the row.
+    above: f32,
     column: f32,
     /// Where the text goes, without the gutter.
     text: Rect,
@@ -481,12 +485,15 @@ impl Editor {
         let gutter = Gutter::new(self, look, column);
         let mut text_rect = rect;
         text_rect.min.x = snap(rect.min.x + gutter.width);
-        let sizes = Sizes {
-            row: snap(row_height * look.line_spacing).max(pixel),
+        text_rect.max.x = (rect.max.x - SCROLL_BAR).max(text_rect.min.x);
+        let row = snap(row_height * look.line_spacing).max(pixel);
+        let mut sizes = Sizes {
+            row,
+            above: snap((row - row_height) / 2.0),
             column,
             text: text_rect,
         };
-        let wrap_width = (text_rect.width() - SCROLL_BAR - 4.0).max(column);
+        let wrap_width = (text_rect.width() - 4.0).max(column);
         let key = RowKey {
             version: self.document.version(),
             width: look.wrap.then_some(wrap_width),
@@ -496,7 +503,6 @@ impl Editor {
         if self.view.row_key != key {
             if self.view.row_key.column != key.column {
                 self.view.widths.clear();
-                self.view.widest = 0.0;
             }
             self.view.row_key = key;
             self.view.rows.clear();
@@ -518,6 +524,14 @@ impl Editor {
             ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
             self.keyboard(ui, &painter, look);
         }
+        let has_width = !look.wrap && {
+            self.measure_widest(&painter, look);
+            sizes.text.width() < self.view.widest - Self::ROOM * column
+        };
+        if has_width {
+            // The bar must not cover the last row.
+            sizes.text.max.y = (rect.max.y - SCROLL_BAR).max(rect.min.y + sizes.row);
+        }
         let time = ui.input(|input| input.time);
         if self.view.active == f64::NEG_INFINITY {
             self.view.active = time;
@@ -534,7 +548,20 @@ impl Editor {
             self.view.top = end;
             self.view.rest = 0.0;
         }
-        let bar = self.scroll_bars(ui, &painter, look, sizes, rect, end, extras.found);
+        let hidden_width = (self.view.widest - sizes.text.width()).max(0.0);
+        self.view.scroll_x = self.view.scroll_x.min(hidden_width);
+        let mut bars = Vec::new();
+        let is_on_bar = self.scroll_bars(
+            ui,
+            &painter,
+            look,
+            sizes,
+            rect,
+            end,
+            has_width,
+            extras.found,
+            &mut bars,
+        );
 
         // The rows on the screen.
         let mut lines = Vec::new();
@@ -557,18 +584,59 @@ impl Editor {
             at = self.row_below(&painter, look, place);
         }
         let widest = lines.iter().map(|line| line.indent + line.galley.size().x);
-        let widest = widest.fold(0.0, f32::max) + 4.0 * column;
+        let widest = widest.fold(0.0, f32::max) + Self::ROOM * column;
         self.view.widest = self.view.widest.max(widest);
 
-        if !bar {
+        if !is_on_bar {
             self.pointer(ui, look, sizes, &gutter, &lines, &response, &mut output);
         }
         let has_focus = ui.memory(|memory| memory.has_focus(id));
         self.paint(
             ui, &painter, look, sizes, &gutter, &lines, extras, has_focus,
         );
+        painter.extend(bars);
         output.caret = self.caret(ui, &painter, look, sizes, &lines, has_focus);
         output
+    }
+
+    /// Free columns behind the widest line, so that the cursor is not at the edge there.
+    const ROOM: f32 = 4.0;
+
+    /// Finds how wide the whole text is, not only what was visible until now.
+    fn measure_widest(&mut self, painter: &Painter, look: &Look) {
+        let key = RowKey {
+            version: self.document.version(),
+            ..self.view.row_key.clone()
+        };
+        if self.view.widest_key == key {
+            return;
+        }
+        let line = self.buffer().line_at(self.buffer().widest_line());
+        let row = self.rows(painter, look, line)[0];
+        let start = self.buffer().line_start(line);
+        let text = self
+            .document
+            .buffer()
+            .slice(start + row.start..start + row.end);
+        let mut column = 0;
+        let mut width = 0.0;
+        painter.fonts_mut(|fonts| {
+            for char in text.chars() {
+                let count = columns(char, column, key.tab_width);
+                column += count;
+                width += if char == '\t' {
+                    count as f32 * key.column
+                } else {
+                    *self
+                        .view
+                        .widths
+                        .entry(char)
+                        .or_insert_with(|| fonts.glyph_width(&look.font, char))
+                };
+            }
+        });
+        self.view.widest = width + Self::ROOM * key.column;
+        self.view.widest_key = key;
     }
 
     fn keyboard(&mut self, ui: &Ui, painter: &Painter, look: &Look) {
@@ -869,7 +937,7 @@ impl Editor {
             output.zoom = zoom;
             self.view.rest -= delta.y;
             if !look.wrap && delta.x != 0.0 {
-                let end = (self.view.widest - sizes.text.width() + SCROLL_BAR).max(0.0);
+                let end = (self.view.widest - sizes.text.width()).max(0.0);
                 self.view.scroll_x = (self.view.scroll_x - delta.x).clamp(0.0, end);
             }
         }
@@ -899,7 +967,7 @@ impl Editor {
         }
     }
 
-    /// Returns whether the mouse is busy with a scroll bar.
+    /// Returns whether the mouse is busy with a scroll bar. `shapes` has to be drawn last.
     #[expect(clippy::too_many_arguments, reason = "one step of the frame")]
     fn scroll_bars(
         &mut self,
@@ -909,19 +977,16 @@ impl Editor {
         sizes: Sizes,
         rect: Rect,
         end: Top,
+        has_width: bool,
         found: &[Range<usize>],
+        shapes: &mut Vec<egui::Shape>,
     ) -> bool {
         let mut busy = false;
         let last = self.progress(painter, look, sizes, end);
         let now = self.progress(painter, look, sizes, self.view.top);
-        let has_width =
-            !look.wrap && sizes.text.width() < self.view.widest - 4.0 * sizes.column + SCROLL_BAR;
+        let corner = pos2(sizes.text.max.x, sizes.text.max.y);
         if 0.0 < last {
-            let mut track = rect;
-            track.min.x = rect.max.x - SCROLL_BAR;
-            if has_width {
-                track.max.y -= SCROLL_BAR;
-            }
+            let track = Rect::from_min_max(pos2(corner.x, rect.min.y), pos2(rect.max.x, corner.y));
             let visible = sizes.text.height() / sizes.row;
             let bar = ScrollBar {
                 id: ui.scope_id().with("vertical"),
@@ -937,18 +1002,17 @@ impl Editor {
                 .map(|range| self.buffer().line_at(range.start))
                 .map(|line| self.folds.visible_index(line) as f32 / total)
                 .collect();
-            let (used, moved) = bar.show(ui, painter, look, &marks);
-            busy |= used;
-            if let Some(position) = moved {
+            let scrolled = bar.show(ui, look.scroll, &marks, look.found.to_opaque());
+            busy |= scrolled.busy;
+            shapes.extend(scrolled.shapes);
+            if let Some(position) = scrolled.moved {
                 self.view.rest = 0.0;
                 self.set_progress(painter, look, sizes, position * last);
             }
         }
         if has_width {
-            let mut track = sizes.text;
-            track.min.y = track.max.y - SCROLL_BAR;
-            track.max.x -= SCROLL_BAR;
-            let end = (self.view.widest - sizes.text.width() + SCROLL_BAR).max(1.0);
+            let track = Rect::from_min_max(pos2(rect.min.x, corner.y), pos2(corner.x, rect.max.y));
+            let end = (self.view.widest - sizes.text.width()).max(1.0);
             let bar = ScrollBar {
                 id: ui.scope_id().with("horizontal"),
                 track,
@@ -956,11 +1020,14 @@ impl Editor {
                 size: sizes.text.width() / self.view.widest,
                 position: (self.view.scroll_x / end).min(1.0),
             };
-            let (used, moved) = bar.show(ui, painter, look, &[]);
-            busy |= used;
-            if let Some(position) = moved {
+            let scrolled = bar.show(ui, look.scroll, &[], look.found);
+            busy |= scrolled.busy;
+            shapes.extend(scrolled.shapes);
+            if let Some(position) = scrolled.moved {
                 self.view.scroll_x = position * end;
             }
+            let rest = Rect::from_min_max(corner, rect.max);
+            shapes.push(egui::Shape::rect_filled(rest, 0.0, look.scroll.track));
         }
         busy
     }
@@ -1385,7 +1452,7 @@ impl Editor {
                 }
             }
 
-            let origin = pos2(left + line.indent, line.y);
+            let origin = pos2(left + line.indent, line.y + sizes.above);
             text.galley(origin, Arc::clone(&line.galley), look.text);
             if let Some(color) = look.selected_text {
                 self.paint_selected_text(&text, line, origin, left, sizes, color);
@@ -1588,7 +1655,7 @@ impl Editor {
                     area.max.y - 1.0,
                     Stroke::new(1.0, look.text),
                 );
-                text.galley(rect.min, galley, look.text);
+                text.galley(rect.min + vec2(0.0, sizes.above), galley, look.text);
                 return primary;
             }
         }
@@ -1685,83 +1752,6 @@ fn paint_wave(painter: &Painter, x: Range<f32>, y: f32, color: Color32) {
     painter.add(egui::Shape::line(points, Stroke::new(1.0, color)));
 }
 
-const SCROLL_BAR: f32 = 14.0;
-
-struct ScrollBar {
-    id: Id,
-    track: Rect,
-    horizontal: bool,
-    /// How much of the whole is visible, and how far it is scrolled, from 0 to 1.
-    size: f32,
-    position: f32,
-}
-
-impl ScrollBar {
-    /// Thin at rest and wider under the mouse, like in Windows 11. Returns whether the mouse is
-    /// busy here, and a new position.
-    fn show(&self, ui: &Ui, painter: &Painter, look: &Look, marks: &[f32]) -> (bool, Option<f32>) {
-        const MARGIN: f32 = 3.0;
-        let response = ui.interact(self.track, self.id, Sense::click_and_drag());
-        let busy = response.hovered() || response.dragged() || response.is_pointer_button_down_on();
-        let wide = ui.ctx().animate_bool_with_time(self.id, busy, 0.12);
-        let along = |pos: Pos2| if self.horizontal { pos.x } else { pos.y };
-        let start = along(self.track.min) + MARGIN;
-        let length = (along(self.track.max) - along(self.track.min) - 2.0 * MARGIN).max(1.0);
-        let thumb = (length * self.size).clamp(24.0_f32.min(length), length);
-        let free = length - thumb;
-
-        let mut moved = None;
-        let grab = self.id.with("grab");
-        if let Some(pointer) = response.interact_pointer_pos()
-            && ui.input(|input| input.pointer.primary_down())
-        {
-            let thumb_start = start + free * self.position;
-            let pressed = ui.input(|input| input.pointer.primary_pressed());
-            let offset = if pressed {
-                let inside = along(pointer) - thumb_start;
-                // A click beside the thumb brings it there.
-                let offset = if (0.0..=thumb).contains(&inside) {
-                    inside
-                } else {
-                    thumb / 2.0
-                };
-                ui.data_mut(|data| data.insert_temp(grab, offset));
-                offset
-            } else {
-                ui.data(|data| data.get_temp(grab)).unwrap_or(thumb / 2.0)
-            };
-            if 0.0 < free {
-                moved = Some(((along(pointer) - offset - start) / free).clamp(0.0, 1.0));
-            }
-        }
-
-        let position = moved.unwrap_or(self.position);
-        let from = start + free * position;
-        let across = if self.horizontal {
-            self.track.max.y
-        } else {
-            self.track.max.x
-        };
-        let thickness = 2.0 + 4.0 * wide;
-        let edge = across - MARGIN - (2.0 - wide * 1.0);
-        let rect = if self.horizontal {
-            Rect::from_min_max(pos2(from, edge - thickness), pos2(from + thumb, edge))
-        } else {
-            Rect::from_min_max(pos2(edge - thickness, from), pos2(edge, from + thumb))
-        };
-        if 0.0 < wide {
-            painter.rect_filled(self.track, 0.0, look.scroll_track.gamma_multiply(wide));
-        }
-        for mark in marks {
-            let y = self.track.min.y + mark * self.track.height();
-            let area = Rect::from_min_size(pos2(self.track.max.x - 11.0, y), vec2(8.0, 2.0));
-            painter.rect_filled(area, 0.0, look.found.to_opaque());
-        }
-        painter.rect_filled(rect, thickness / 2.0, look.scroll_thumb);
-        (busy, moved)
-    }
-}
-
 /// The area to the left of the text. The parts are distances from its left edge.
 struct Gutter {
     width: f32,
@@ -1774,13 +1764,14 @@ struct Gutter {
 
 impl Gutter {
     fn new(editor: &Editor, look: &Look, column: f32) -> Self {
-        let mut x = 4.0;
-        let has_marks = look.line_numbers || editor.has_bookmarks();
+        let mut x = 6.0;
+        // Bookmarks are behind the numbers, and need room of their own only without them.
+        let has_marks = !look.line_numbers && editor.has_bookmarks();
         let marks = x..x + if has_marks { 12.0 } else { 0.0 };
         x = marks.end;
         let numbers = look.line_numbers.then(|| {
             let digits = editor.buffer().line_count().ilog10() + 1;
-            x += column * digits.max(3) as f32;
+            x += column * digits.max(2) as f32;
             x
         });
         let fold = x..x + if look.fold_marks { 16.0 } else { 0.0 };
@@ -1823,7 +1814,8 @@ impl Gutter {
             if line.index != 0 {
                 continue;
             }
-            if editor.bookmarks.has(line.line) {
+            let has_bookmark = editor.bookmarks.has(line.line);
+            if has_bookmark && self.numbers.is_none() {
                 let center = pos2(
                     left + (self.marks.start + self.marks.end) / 2.0 - 1.0,
                     middle,
@@ -1831,13 +1823,21 @@ impl Gutter {
                 painter.circle_filled(center, 3.5, look.accent);
             }
             if let Some(right) = self.numbers {
-                let color = if line.line == head_line {
+                let color = if has_bookmark {
+                    let digits = ((line.line + 1).ilog10() + 1) as f32;
+                    let area = Rect::from_min_max(
+                        pos2(left + right - digits * sizes.column - 3.0, line.y + 1.0),
+                        pos2(left + right + 3.0, line.y + sizes.row - 1.0),
+                    );
+                    painter.rect_filled(area, 3.0, look.accent);
+                    look.on_accent
+                } else if line.line == head_line {
                     look.gutter_current
                 } else {
                     look.gutter_text
                 };
                 painter.text(
-                    pos2(left + right, line.y),
+                    pos2(left + right, line.y + sizes.above),
                     Align2::RIGHT_TOP,
                     line.line + 1,
                     look.font.clone(),

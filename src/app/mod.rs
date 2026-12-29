@@ -1472,9 +1472,9 @@ fn make_look(settings: &Settings, memory: &Memory, theme: &Theme, system: &Syste
         changed: colors.changed,
         saved: colors.saved,
         accent: theme.accent,
+        on_accent: theme.on_accent,
         misspelled: theme.error,
-        scroll_thumb: colors.gutter,
-        scroll_track: colors.current_line,
+        scroll: colors.scroll,
         styles: colors.styles.clone(),
     }
 }
