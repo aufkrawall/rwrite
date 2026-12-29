@@ -12,8 +12,8 @@
 | `registry.rs` | 4 | Reads and writes values |
 | `spelling.rs` | 7 | Windows' spell checking |
 | `system.rs` | 20 | Theme, monitors, fonts, starting programs, replacing files |
-| `window.rs` | 53 | Window class, messages, size, cursor, text input |
+| `window.rs` | 54 | Window class, messages, size, cursor, text input |
 
-120 in total on 2026-12-29. All of them call functions of Windows; none is there for speed. `keyboard.rs`, `shell.rs` and the whole Linux part have none.
+121 in total on 2026-12-29. All of them call functions of Windows; none is there for speed. `keyboard.rs`, `shell.rs` and the whole Linux part have none.
 
 Avoided on purpose: fonts are read by safe code instead of DirectWrite, the update check uses `curl.exe` from Windows instead of WinHTTP, and the setup deletes its running program through `cmd.exe`.

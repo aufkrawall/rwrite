@@ -64,6 +64,11 @@ struct Shell {
     size: (u32, u32),
     /// The picture has to be drawn in full, because there is none of this size.
     redraw: bool,
+    /// The last picture was made while the window was hidden, so it does not have it.
+    unseen: bool,
+    /// The window should be shown in front of all others, once the shell is not borrowed any more.
+    /// Windows then lets the window paint itself before others see it.
+    wants_front: bool,
     scale: f32,
     events: Vec<egui::Event>,
     pointer: Pos2,
@@ -131,6 +136,8 @@ pub fn run(
         pixels: Vec::new(),
         size: (0, 0),
         redraw: true,
+        unseen: false,
+        wants_front: false,
         scale: scale_of(window),
         events: Vec::new(),
         pointer: Pos2::ZERO,
@@ -161,6 +168,7 @@ pub fn run(
             execute(command);
         }
         let mut wait = None;
+        let mut comes_to_front = false;
         with_shell(|shell| {
             let messages = window::take_messages();
             let now = Instant::now();
@@ -171,7 +179,12 @@ pub fn run(
                 shell.handle(messages);
                 shell.frame();
             }
+            comes_to_front = std::mem::take(&mut shell.wants_front);
         });
+        if comes_to_front {
+            window.come_to_front();
+            continue;
+        }
         if let Some(time) = wait
             && COMMANDS.with_borrow(Vec::is_empty)
         {
@@ -333,11 +346,11 @@ impl Shell {
                 };
                 self.program
                     .event(Event::Open(files.into_iter().map(request).collect()));
-                self.window.come_to_front();
+                self.wants_front = true;
             }
             Message::Passed(text) => {
-                self.window.come_to_front();
                 self.program.event(Event::Open(decode(&text)));
+                self.wants_front = true;
             }
             Message::Close => self.program.event(Event::CloseRequested),
             Message::SessionEnding => self.program.event(Event::SessionEnding),
@@ -493,7 +506,9 @@ impl Shell {
                 background,
                 force,
             );
-            let changed: Vec<RECT> = if self.presenter.needs_everything() {
+            let is_visible = self.window.is_visible();
+            let was_unseen = std::mem::replace(&mut self.unseen, !is_visible);
+            let changed: Vec<RECT> = if was_unseen || self.presenter.needs_everything() {
                 vec![pixel_rect(PixelRect {
                     min_x: 0,
                     min_y: 0,
@@ -508,7 +523,7 @@ impl Shell {
                 width,
                 height,
             };
-            if self.window.is_visible() {
+            if is_visible {
                 self.presenter.show(picture, &changed);
             }
         }

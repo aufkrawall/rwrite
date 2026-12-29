@@ -20,7 +20,7 @@ use windows::{
             Gdi::{
                 BeginPaint, ClientToScreen, EndPaint, GetMonitorInfoW, HBRUSH, HMONITOR,
                 MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint,
-                MonitorFromRect, MonitorFromWindow, PAINTSTRUCT, ScreenToClient,
+                MonitorFromRect, MonitorFromWindow, PAINTSTRUCT, ScreenToClient, UpdateWindow,
             },
         },
         System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW},
@@ -395,18 +395,29 @@ impl Window {
                 },
             );
         }
-        self.set_attribute(DWMWA_CLOAK, BOOL::from(false));
+        self.uncover();
         self.come_to_front();
     }
 
-    /// Restores the window if it is minimized or hidden, and makes it the active one.
+    /// Ends the hiding once the window has its picture. A new window is white until then.
+    fn uncover(self) {
+        // SAFETY: the window belongs to this thread. The call sends `WM_PAINT` at once.
+        let _ = unsafe { UpdateWindow(self.0) };
+        self.set_attribute(DWMWA_CLOAK, BOOL::from(false));
+    }
+
+    /// Restores the window if it is minimized or hidden, and makes it the active one. The shell must
+    /// not be borrowed, so that it can paint in between.
     pub fn come_to_front(self) {
         // SAFETY: the window belongs to this thread.
         unsafe {
             if self.is_minimized() {
                 let _ = ShowWindow(self.0, SW_RESTORE);
             } else if !self.is_visible() {
+                self.set_attribute(DWMWA_CLOAK, BOOL::from(true));
                 let _ = ShowWindow(self.0, SW_SHOW);
+                super::shell::frame_now();
+                self.uncover();
             }
             if SetForegroundWindow(self.0).as_bool() && self.is_foreground() {
                 return;
