@@ -359,7 +359,9 @@ mod tests {
         std::fs::write(folder.join("mine.txt"), text).expect("temporary file");
         let languages = Languages::load(Some(&folder));
         std::fs::remove_dir_all(&folder).expect("own folder");
-        let found = languages.detect(Some(Path::new("x.rs")), "").expect("known");
+        let found = languages
+            .detect(Some(Path::new("x.rs")), "")
+            .expect("known");
         assert_eq!(found.name, "Mine");
         assert_eq!(found.line_comment(), Some(";"));
     }

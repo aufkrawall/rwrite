@@ -10,6 +10,8 @@ publish = false
 
 [dependencies]
 egui = { version = "0.38.1", default-features = false }
+# Already part of egui. For moving over characters that consist of several code points.
+unicode-segmentation = "1"
 
 [target.'cfg(windows)'.dependencies]
 egui_software = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.14" }

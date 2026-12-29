@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 
+mod actions;
+mod editor;
 mod i18n;
 mod platform;
 mod syntax;

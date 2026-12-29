@@ -4,10 +4,7 @@
 use std::{collections::HashMap, rc::Rc, sync::Arc};
 
 use super::{Language, Span, State};
-use crate::text::{
-    buffer::Buffer,
-    document::LineChange,
-};
+use crate::text::{buffer::Buffer, document::LineChange};
 
 /// Longer lines stay without colors.
 const MAX_LINE: usize = 20_000;
@@ -172,7 +169,10 @@ mod tests {
         assert!(fresh.prepare(document.buffer(), line, LONG));
         assert!(highlighter.prepare(document.buffer(), line, LONG));
         let wrong = (0..=line).find(|line| highlighter.states[*line] != fresh.states[*line]);
-        assert_eq!(wrong, None, "the first line with another state than after a new start");
+        assert_eq!(
+            wrong, None,
+            "the first line with another state than after a new start"
+        );
     }
 
     #[test]

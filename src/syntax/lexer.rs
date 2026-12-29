@@ -313,8 +313,8 @@ impl<'a> Line<'a> {
                 from = self.at;
             } else if self.rest().starts_with(&quote.close) {
                 self.at += quote.close.len();
-                let is_key = self.language.kind == Kind::Keys
-                    && self.rest().trim_start().starts_with(':');
+                let is_key =
+                    self.language.kind == Kind::Keys && self.rest().trim_start().starts_with(':');
                 if is_key {
                     self.spans.retain(|span| span.range.start < start);
                     self.add(start..self.at, Style::Key);
@@ -338,7 +338,10 @@ impl<'a> Line<'a> {
         let rest = &self.rest()[mark.len()..];
         let name = rest.trim_start();
         let word = name.find(|c| !is_word(c)).unwrap_or(name.len());
-        self.take(mark.len() + rest.len() - name.len() + word, Style::Preprocessor);
+        self.take(
+            mark.len() + rest.len() - name.len() + word,
+            Style::Preprocessor,
+        );
         // `#include <file>`
         let gap = self.rest().len() - self.rest().trim_start().len();
         if self.rest()[gap..].starts_with('<')
@@ -357,7 +360,9 @@ impl<'a> Line<'a> {
             }
             let inside = &self.rest()[open.len()..];
             let length = if close.is_empty() {
-                inside.find(|c| !is_word(c) && c != '.').unwrap_or(inside.len())
+                inside
+                    .find(|c| !is_word(c) && c != '.')
+                    .unwrap_or(inside.len())
             } else if open.len() == 1 && !inside.starts_with(|c: char| c.is_alphabetic()) {
                 continue; // an index such as `[0]`
             } else {
@@ -473,7 +478,11 @@ impl<'a> Line<'a> {
         let length = self.word();
         self.at -= 1;
         let is_selector = self.text.trim_end().ends_with(['{', ',']);
-        let style = if is_selector { Style::Tag } else { Style::Number };
+        let style = if is_selector {
+            Style::Tag
+        } else {
+            Style::Number
+        };
         if length == 0 || self.rest().starts_with('.') && !is_selector {
             self.at += 1;
         } else {
@@ -641,7 +650,15 @@ impl<'a> Line<'a> {
     }
 
     fn diff(&mut self) {
-        let heads = ["diff ", "index ", "+++", "---", "new file", "deleted file", "rename "];
+        let heads = [
+            "diff ",
+            "index ",
+            "+++",
+            "---",
+            "new file",
+            "deleted file",
+            "rename ",
+        ];
         let style = if heads.iter().any(|head| self.text.starts_with(head)) {
             Style::Preprocessor
         } else {
@@ -686,10 +703,30 @@ mod tests {
             "Rust",
             "fn f<'a>(x: &'a str) { // c\nlet s = \"a\\nb\"; '\\'' 'x'\n/* a /* b */\nc */ 1.5e-3 0..2\n#[derive(A)] r#\"x\n\"# println!(x)",
             &[
-                &[("fn", Keyword), ("'a", Variable), ("'a", Variable), ("str", Type), ("// c", Comment)],
-                &[("let", Keyword), ("\"a", String), ("\\n", Escape), ("b\"", String), ("'", String), ("\\'", Escape), ("'", String), ("'x'", String)],
+                &[
+                    ("fn", Keyword),
+                    ("'a", Variable),
+                    ("'a", Variable),
+                    ("str", Type),
+                    ("// c", Comment),
+                ],
+                &[
+                    ("let", Keyword),
+                    ("\"a", String),
+                    ("\\n", Escape),
+                    ("b\"", String),
+                    ("'", String),
+                    ("\\'", Escape),
+                    ("'", String),
+                    ("'x'", String),
+                ],
                 &[("/* a /* b */", Comment)],
-                &[("c */", Comment), ("1.5e-3", Number), ("0", Number), ("2", Number)],
+                &[
+                    ("c */", Comment),
+                    ("1.5e-3", Number),
+                    ("0", Number),
+                    ("2", Number),
+                ],
                 &[("#[derive(A)]", Preprocessor), ("r#\"x", String)],
                 &[("\"#", String), ("println!", Function)],
             ],
@@ -720,17 +757,31 @@ mod tests {
         check(
             "Shell",
             "if [ $# -gt ${x} ]; then # c",
-            &[&[("if", Keyword), ("$#", Variable), ("${x}", Variable), ("then", Keyword), ("# c", Comment)]],
+            &[&[
+                ("if", Keyword),
+                ("$#", Variable),
+                ("${x}", Variable),
+                ("then", Keyword),
+                ("# c", Comment),
+            ]],
         );
         check(
             "PowerShell",
             "If ($a -eq $True) { Get-Item }",
-            &[&[("If", Keyword), ("$a", Variable), ("-eq", Keyword), ("$True", Constant)]],
+            &[&[
+                ("If", Keyword),
+                ("$a", Variable),
+                ("-eq", Keyword),
+                ("$True", Constant),
+            ]],
         );
         check(
             "Batch",
             "REM text\necho %PATH% remote",
-            &[&[("REM text", Comment)], &[("echo", Keyword), ("%PATH%", Variable)]],
+            &[
+                &[("REM text", Comment)],
+                &[("echo", Keyword), ("%PATH%", Variable)],
+            ],
         );
     }
 
@@ -739,17 +790,31 @@ mod tests {
         check(
             "JSON",
             "{\"a\\n\": \"b\", \"c\": true, 12}",
-            &[&[("\"a\\n\"", Key), ("\"b\"", String), ("\"c\"", Key), ("true", Constant), ("12", Number)]],
+            &[&[
+                ("\"a\\n\"", Key),
+                ("\"b\"", String),
+                ("\"c\"", Key),
+                ("true", Constant),
+                ("12", Number),
+            ]],
         );
         check(
             "YAML",
             "- name: x # c\nlist:\n  - 'a: b'",
-            &[&[("name", Key), ("# c", Comment)], &[("list", Key)], &[("'a: b'", String)]],
+            &[
+                &[("name", Key), ("# c", Comment)],
+                &[("list", Key)],
+                &[("'a: b'", String)],
+            ],
         );
         check(
             "INI",
             "[a]\nkey = 1\n; x = y",
-            &[&[("[a]", Heading)], &[("key", Key), ("1", Number)], &[("; x = y", Comment)]],
+            &[
+                &[("[a]", Heading)],
+                &[("key", Key), ("1", Number)],
+                &[("; x = y", Comment)],
+            ],
         );
     }
 
@@ -760,7 +825,13 @@ mod tests {
             "<a href=\"x\ny\">&amp;</a><!-- c\n-->",
             &[
                 &[("<a", Tag), ("href", Key), ("\"x", String)],
-                &[("y\"", String), (">", Tag), ("&amp;", Escape), ("</a>", Tag), ("<!-- c", Comment)],
+                &[
+                    ("y\"", String),
+                    (">", Tag),
+                    ("&amp;", Escape),
+                    ("</a>", Tag),
+                    ("<!-- c", Comment),
+                ],
                 &[("-->", Comment)],
             ],
         );
@@ -769,7 +840,12 @@ mod tests {
             "# Title\n- a **b** `c` [d](e)\n```rust\nx\n```\nsnake_case_name *i*",
             &[
                 &[("# Title", Heading)],
-                &[("-", Keyword), ("**b**", Strong), ("`c`", Code), ("[d](e)", Link)],
+                &[
+                    ("-", Keyword),
+                    ("**b**", Strong),
+                    ("`c`", Code),
+                    ("[d](e)", Link),
+                ],
                 &[("```rust", Code)],
                 &[("x", Code)],
                 &[("```", Code)],
@@ -781,7 +857,12 @@ mod tests {
             "a.b, #c {\n  color: #fff; margin: 0.5em;",
             &[
                 &[("a.b", Tag), ("#c", Tag)],
-                &[("color", Key), ("#fff", Number), ("margin", Key), ("0.5em", Number)],
+                &[
+                    ("color", Key),
+                    ("#fff", Number),
+                    ("margin", Key),
+                    ("0.5em", Number),
+                ],
             ],
         );
     }
@@ -790,8 +871,8 @@ mod tests {
     #[test]
     fn strange_texts_do_no_harm() {
         let pieces = [
-            "\"", "'", "\\", "/*", "*/", "<", ">", "&", "`", "```", "#", "ä", "😀", "$", "${",
-            "%", "[", "]", "(", " ", "1", "a", "r#\"", "<!--", "**", "_", "-", ":", "=", "@", "\u{0}",
+            "\"", "'", "\\", "/*", "*/", "<", ">", "&", "`", "```", "#", "ä", "😀", "$", "${", "%",
+            "[", "]", "(", " ", "1", "a", "r#\"", "<!--", "**", "_", "-", ":", "=", "@", "\u{0}",
         ];
         let languages = Languages::load(None);
         let mut seed = 7usize;
@@ -801,7 +882,9 @@ mod tests {
             for _ in 0..400 {
                 let mut line = std::string::String::new();
                 for _ in 0..seed % 12 {
-                    seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695);
+                    seed = seed
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1_442_695);
                     line.push_str(pieces[(seed >> 33) % pieces.len()]);
                 }
                 seed = seed.wrapping_add(1);

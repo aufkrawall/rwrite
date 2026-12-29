@@ -2158,6 +2158,7 @@ dependencies = [
  "eframe",
  "egui",
  "egui_software",
+ "unicode-segmentation",
  "windows",
 ]
 
