@@ -233,6 +233,12 @@ texts! {
     setup_working: "Installing…" | "Wird installiert …";
     setup_done: "rWrite is installed." | "rWrite ist installiert.";
     setup_start: "Start rWrite" | "rWrite starten";
+    file_types: "Offer rWrite for text files" | "rWrite für Textdateien anbieten";
+    file_types_hint: "In “Open with” and “Default apps” of Windows" | "In „Öffnen mit“ und „Standard-Apps“ von Windows";
+    file_types_hint_all: "In “Open with” and “Default apps” of Windows, for all users. Needs administrator rights" | "In „Öffnen mit“ und „Standard-Apps“ von Windows, für alle Benutzer. Benötigt Administratorrechte";
+    default_apps: "Default apps" | "Standard-Apps";
+    default_apps_hint: "Which files open in rWrite with a double click is chosen in Windows" | "Welche Dateien ein Doppelklick in rWrite öffnet, wird in Windows ausgewählt";
+    choose: "Choose" | "Auswählen";
     setup_default_apps: "Choose default apps" | "Standard-Apps auswählen";
     setup_remove_title: "Uninstall rWrite" | "rWrite deinstallieren";
     setup_remove_question: "Do you want to remove rWrite from this PC?" | "Möchten Sie rWrite von diesem PC entfernen?";
@@ -243,7 +249,6 @@ texts! {
     setup_running: "rWrite is still running. Close it and try again." | "rWrite läuft noch. Beenden Sie es und versuchen Sie es erneut.";
     setup_retry: "Try again" | "Erneut versuchen";
     setup_damaged: "The setup file is damaged. Download it again." | "Die Setup-Datei ist beschädigt. Laden Sie sie erneut herunter.";
-    text_document: "Text document" | "Textdokument";
     setup_folder: "Folder" | "Ordner";
 }
 

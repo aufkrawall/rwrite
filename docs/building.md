@@ -31,6 +31,8 @@ With `RWRITE_TRACE=<file>`, the program writes to that file how long each step o
 
 An installed `rwrite.exe --uninstall /S` removes itself, and with `--delete-settings` also the settings and recovery files of this user. If it was installed for all users, add `--all-users`.
 
+`rwrite.exe --file-types` with `--open-with` or `--no-open-with` changes only that for an installed program.
+
 ## Linux
 
 `python build.py` compiles the program to `target/release/rwrite`. It runs on Wayland and X11 and uses programs of the desktop: `kdialog` or `zenity` for file dialogs, `fc-match` for fonts, `gdbus` for the dark mode, `xdg-open` for links and `lp` for printing.

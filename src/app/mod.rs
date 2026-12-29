@@ -72,6 +72,8 @@ pub enum Job {
     Matches(u64, Option<Matches>),
     Fonts(Vec<EditorFont>),
     Update(Result<String, String>),
+    /// The program is now offered for text files, or no longer.
+    FileTypes(Result<(), String>),
 }
 
 /// Files that are saved one by one before their tabs are closed.
@@ -487,6 +489,11 @@ impl App {
             Job::Matches(number, matches) => self.find.take_matches(number, matches),
             Job::Fonts(fonts) => self.fonts = fonts,
             Job::Update(result) => self.update_answer(result),
+            Job::FileTypes(result) => {
+                if let Some(page) = &mut self.page {
+                    page.file_types_changed(result);
+                }
+            }
         }
     }
 

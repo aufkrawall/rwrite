@@ -108,6 +108,9 @@ const TYPES: &[&str] = &[
     "yml",
     "zig",
 ];
+/// Of these, the ones that Windows runs with a double click. The program is in "Open with" for
+/// them, but not among the default apps: as the default, it would only show their text.
+const RUN_BY_WINDOWS: [&str; 4] = ["bat", "cmd", "reg", "vbs"];
 const TYPE: &str = "rWrite.Text";
 
 const ERROR_SHARING_VIOLATION: u16 = 32;
@@ -334,7 +337,9 @@ impl Places {
         let set = |key: &str, name: &str, value: &str| {
             registry::set_string(self.root, &self.key(key), name, value)
         };
-        set(&format!(r"Classes\{TYPE}"), "", text().text_document)?;
+        // Without a name of its own, Windows names each type by its ending. With one, all types
+        // have the same name, also in the menu "New" of Explorer.
+        registry::remove_value(self.root, &self.key(&format!(r"Classes\{TYPE}")), "")?;
         set(&format!(r"Classes\{TYPE}\DefaultIcon"), "", &icon)?;
         set(&format!(r"Classes\{TYPE}\shell\open\command"), "", &open)?;
         let application = r"Classes\Applications\rwrite.exe";
@@ -350,13 +355,17 @@ impl Places {
                 &format!(".{name}"),
                 "",
             )?;
-            set(
-                &format!(r"{capabilities}\FileAssociations"),
-                &format!(".{name}"),
-                TYPE,
-            )?;
-            let key = self.key(&format!(r"Classes\.{name}\OpenWithProgids"));
-            registry::set_empty(self.root, &key, TYPE)?;
+            let default_apps = self.key(&format!(r"{capabilities}\FileAssociations"));
+            let open_with = self.key(&format!(r"Classes\.{name}\OpenWithProgids"));
+            let ending = format!(".{name}");
+            if RUN_BY_WINDOWS.contains(name) {
+                // Older versions have registered them.
+                registry::remove_value(self.root, &default_apps, &ending)?;
+                registry::remove_value(self.root, &open_with, TYPE)?;
+            } else {
+                registry::set_string(self.root, &default_apps, &ending, TYPE)?;
+                registry::set_empty(self.root, &open_with, TYPE)?;
+            }
         }
         let path = self.key(capabilities);
         set("RegisteredApplications", "rWrite", &path)
@@ -378,6 +387,14 @@ impl Places {
             registry::remove_key(self.root, &self.key(&key))?;
         }
         Ok(())
+    }
+
+    fn offer_types(&self, wanted: bool) -> io::Result<()> {
+        if wanted {
+            self.register_types()
+        } else {
+            self.unregister_types()
+        }
     }
 
     fn set_desktop_shortcut(&self, wanted: bool) -> io::Result<()> {
@@ -441,11 +458,7 @@ fn install_files(setup: &mut SetupFile, places: &Places, options: Options) -> Re
     let size = contents.iter().map(Vec::len).sum();
     let register = || {
         places.register(size)?;
-        if options.open_with {
-            places.register_types()
-        } else {
-            places.unregister_types()
-        }
+        places.offer_types(options.open_with)
     };
     register().during(Step::Register)?;
     let link = || {
@@ -529,6 +542,7 @@ fn delete_settings() {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Arguments {
     uninstall: bool,
+    file_types: bool,
     silent: bool,
     all_users: Option<bool>,
     open_with: Option<bool>,
@@ -543,6 +557,7 @@ impl Arguments {
         for argument in arguments {
             match argument.to_str()?.to_ascii_lowercase().as_str() {
                 "--uninstall" => result.uninstall = true,
+                "--file-types" => result.file_types = true,
                 "/s" | "--silent" => result.silent = true,
                 "--all-users" => result.all_users = Some(true),
                 "--this-user" => result.all_users = Some(false),
@@ -561,14 +576,21 @@ impl Arguments {
 
 enum Task {
     Install(SetupFile, Options),
-    Uninstall { all_users: bool },
+    Uninstall {
+        all_users: bool,
+    },
+    /// Only changes for which files the installed program is offered.
+    FileTypes {
+        all_users: bool,
+        wanted: bool,
+    },
 }
 
 impl Task {
     fn all_users(&self) -> bool {
         match self {
             Self::Install(_, options) => options.all_users,
-            Self::Uninstall { all_users } => *all_users,
+            Self::Uninstall { all_users } | Self::FileTypes { all_users, .. } => *all_users,
         }
     }
 
@@ -579,6 +601,11 @@ impl Task {
             return match self {
                 Self::Install(setup, options) => install(setup, &places, *options),
                 Self::Uninstall { .. } => remove(&places),
+                Self::FileTypes { wanted, .. } => {
+                    places.offer_types(*wanted).during(Step::Register)?;
+                    platform::file_types_changed();
+                    Ok(())
+                }
             };
         }
         let arguments = self.arguments();
@@ -598,18 +625,56 @@ impl Task {
                 ["--no-desktop", "--desktop"][usize::from(options.desktop)],
             ],
             Self::Uninstall { .. } => vec!["/S", "--uninstall", "--all-users"],
+            Self::FileTypes { wanted, .. } => vec![
+                "--file-types",
+                "--all-users",
+                ["--no-open-with", "--open-with"][usize::from(*wanted)],
+            ],
         }
     }
 }
 
-/// Runs the setup if this program is one, or if it was called to remove itself. Returns the exit
-/// code then, and `None` if the editor is to start.
+/// How the running program is installed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Installation {
+    pub all_users: bool,
+    /// Whether it is offered for text files.
+    pub file_types: bool,
+}
+
+/// `None` for the portable program, which leaves no traces in the system.
+pub fn installation() -> Option<Installation> {
+    let running = fs::canonicalize(std::env::current_exe().ok()?).ok()?;
+    [false, true].into_iter().find_map(|all_users| {
+        let places = Places::find(all_users).ok()?;
+        places.installed_version()?;
+        let is_running = fs::canonicalize(places.program()).ok()? == running;
+        is_running.then(|| Installation {
+            all_users,
+            file_types: places.has_file_types(),
+        })
+    })
+}
+
+/// Offers the installed program for text files, or no longer. For all users, this asks for the
+/// rights of an administrator and waits. An error is a text for the user.
+pub fn offer_file_types(all_users: bool, wanted: bool) -> Result<(), String> {
+    match (Task::FileTypes { all_users, wanted }).run() {
+        Err(failure) if !failure.is_cancelled() => Err(failure.text()),
+        _ => Ok(()),
+    }
+}
+
+/// Runs the setup if this program is one, or if it was called to change or remove its
+/// installation. Returns the exit code then, and `None` if the editor is to start.
 pub fn run(arguments: &[OsString]) -> Option<i32> {
-    let uninstall = arguments.iter().any(|argument| argument == "--uninstall");
+    let installed = ["--uninstall", "--file-types"];
+    let is_task = |argument: &OsString| installed.iter().any(|task| argument == task);
+    let changes_itself = arguments.iter().any(is_task);
     let setup = std::env::current_exe()
         .ok()
         .and_then(|path| SetupFile::open(&path));
-    if !uninstall && setup.is_none() {
+    if !changes_itself && setup.is_none() {
         return None;
     }
     crate::app::set_language(&crate::settings::Settings::default());
@@ -631,6 +696,10 @@ fn run_with(arguments: &[OsString], setup: Option<SetupFile>) -> Result<(), Fail
     let all_users = arguments
         .all_users
         .unwrap_or_else(|| !is_installed(false) && is_installed(true));
+    if arguments.file_types {
+        let wanted = arguments.open_with.ok_or(wrong)?;
+        return Task::FileTypes { all_users, wanted }.run();
+    }
     let mut task = match setup {
         Some(setup) if !arguments.uninstall => {
             let suggested = Options::suggested(&Places::find(all_users)?, all_users);
@@ -732,12 +801,18 @@ mod tests {
             format!("\"{}\" \"%1\"", places.program().display())
         );
 
+        // Named by Windows, so that types can be told apart.
+        let class = places.key(&format!(r"Classes\{TYPE}"));
+        assert_eq!(registry::string(Root::User, &class, ""), None);
+        registry::set_string(Root::User, &class, "", "Old name").expect("written");
+
         // The user has removed one shortcut. An update must not bring it back.
         fs::remove_file(places.desktop.join(SHORTCUT)).expect("exists");
         let update = Options::suggested(places, false);
         assert!(update.open_with && !update.desktop);
         install(&mut sandbox.setup(b"new"), places, update).expect("updated");
         assert_eq!(fs::read(places.program()).expect("exists"), b"new");
+        assert_eq!(registry::string(Root::User, &class, ""), None);
         assert_eq!(fs::read_dir(&places.folder).expect("exists").count(), SIZES);
 
         // Another program is registered for the same type.
@@ -751,6 +826,43 @@ mod tests {
         assert!(registry::bytes(Root::User, &shared, TYPE).is_none());
         assert!(registry::bytes(Root::User, &shared, "Other").is_some());
         remove(places).expect("nothing to remove is no error");
+    }
+
+    #[test]
+    fn programs_of_windows_are_not_taken_over() {
+        let sandbox = Sandbox::new("types");
+        let places = &sandbox.places;
+        let offered = |name: &str| {
+            let default_apps = places.key(r"rWrite\Capabilities\FileAssociations");
+            let open_with = places.key(&format!(r"Classes\.{name}\OpenWithProgids"));
+            let supported = places.key(r"Classes\Applications\rwrite.exe\SupportedTypes");
+            let ending = format!(".{name}");
+            [
+                registry::bytes(Root::User, &default_apps, &ending).is_some(),
+                registry::bytes(Root::User, &open_with, TYPE).is_some(),
+                registry::bytes(Root::User, &supported, &ending).is_some(),
+            ]
+        };
+        // As an older version has left it.
+        let old = places.key(r"Classes\.bat\OpenWithProgids");
+        registry::set_empty(Root::User, &old, TYPE).expect("written");
+        let old = places.key(r"rWrite\Capabilities\FileAssociations");
+        registry::set_string(Root::User, &old, ".bat", TYPE).expect("written");
+
+        places.offer_types(true).expect("registered");
+        assert!(places.has_file_types());
+        assert_eq!(offered("txt"), [true; 3]);
+        for name in RUN_BY_WINDOWS {
+            assert!(TYPES.contains(&name));
+            assert_eq!(offered(name), [false, false, true], "{name}");
+            // What a double click does stays with Windows.
+            let class = places.key(&format!(r"Classes\.{name}"));
+            assert_eq!(registry::string(Root::User, &class, ""), None);
+        }
+        places.offer_types(false).expect("removed");
+        assert!(!places.has_file_types());
+        assert_eq!(offered("txt"), [false; 3]);
+        assert_eq!(offered("bat"), [false; 3]);
     }
 
     #[test]
@@ -848,6 +960,13 @@ mod tests {
         let found = read(&["/s", "--all-users", "--no-open-with"]).expect("valid");
         assert!(found.silent && found.all_users == Some(true));
         assert_eq!((found.open_with, found.desktop), (Some(false), None));
+        for wanted in [false, true] {
+            let all_users = true;
+            let task = Task::FileTypes { all_users, wanted };
+            let found = read(&task.arguments()).expect("valid");
+            assert!(found.file_types && found.all_users == Some(true));
+            assert_eq!(found.open_with, Some(wanted));
+        }
         for step in Step::ALL {
             let failure = Failure { step, code: 1223 };
             assert_eq!(Failure::from_exit_code(failure.exit_code()), Some(failure));

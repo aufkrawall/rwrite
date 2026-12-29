@@ -34,6 +34,48 @@ pub struct Page {
     recording: Option<Action>,
     /// Keeps only the shortcuts with this text.
     filter: String,
+    /// Read when it is shown for the first time.
+    file_types: Option<FileTypes>,
+}
+
+/// For which files Windows offers the program.
+#[derive(Default)]
+struct FileTypes {
+    /// `None` if the program is not installed.
+    installed: Option<Installed>,
+    is_changing: bool,
+    problem: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+struct Installed {
+    all_users: bool,
+    offered: bool,
+}
+
+impl FileTypes {
+    fn read() -> Self {
+        #[cfg(windows)]
+        let installed = crate::setup::installation().map(|found| Installed {
+            all_users: found.all_users,
+            offered: found.file_types,
+        });
+        #[cfg(not(windows))]
+        let installed = None;
+        // The pictures show it, and tests do not depend on what is installed.
+        let installed = if cfg!(test) {
+            Some(Installed {
+                all_users: false,
+                offered: true,
+            })
+        } else {
+            installed
+        };
+        Self {
+            installed,
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -85,6 +127,13 @@ impl Page {
     /// The next keys are a new shortcut and must not do anything else.
     pub fn wants_keys(&self) -> bool {
         self.recording.is_some()
+    }
+
+    pub fn file_types_changed(&mut self, result: Result<(), String>) {
+        self.file_types = Some(FileTypes {
+            problem: result.err(),
+            ..FileTypes::read()
+        });
     }
 }
 
@@ -343,7 +392,7 @@ impl App {
                         Section::Text => cards.text(ui),
                         Section::Editing => cards.editing(ui),
                         Section::Files => cards.files(ui),
-                        Section::Application => cards.application(ui),
+                        Section::Application => cards.application(ui, &mut page),
                         Section::Shortcuts => cards.shortcuts(ui, &mut page),
                     }
                     changes = cards.changes;
@@ -576,7 +625,53 @@ impl Cards<'_> {
         self.dropdown(ui, texts.new_endings, "", entries);
     }
 
-    fn application(&mut self, ui: &mut Ui) {
+    fn file_types(&mut self, ui: &mut Ui, page: &mut Page) {
+        let types = page.file_types.get_or_insert_with(FileTypes::read);
+        let Some(installed) = types.installed else {
+            return;
+        };
+        let texts = text();
+        let name = texts.file_types;
+        let hint = match &types.problem {
+            Some(problem) => problem,
+            None if installed.all_users => texts.file_types_hint_all,
+            None => texts.file_types_hint,
+        };
+        let place = self.card(ui, name, hint, 40.0);
+        let place = Rect::from_center_size(place.center(), vec2(40.0, 20.0));
+        let mut on = installed.offered;
+        let changed = widgets::at(ui, place, name, |ui| {
+            widgets::switch(ui, &self.app.theme, &mut on).changed()
+        });
+        #[cfg(windows)]
+        if changed && !types.is_changing {
+            types.is_changing = true;
+            super::files::spawn(&self.app.jobs, &self.app.context, move |send| {
+                let result = crate::setup::offer_file_types(installed.all_users, on);
+                send(super::Job::FileTypes(result));
+            });
+        }
+        #[cfg(not(windows))]
+        let _ = changed;
+        if !installed.offered {
+            return;
+        }
+        let label = texts.choose;
+        let width = widgets::text_width(ui, label, body()) + 24.0;
+        let place = self.card(ui, texts.default_apps, texts.default_apps_hint, width);
+        let place = Rect::from_center_size(place.center(), vec2(width, 30.0));
+        let clicked = widgets::at(ui, place, texts.default_apps, |ui| {
+            widgets::button(ui, &self.app.theme, label).clicked()
+        });
+        #[cfg(windows)]
+        if clicked {
+            platform::open_default_apps(installed.all_users);
+        }
+        #[cfg(not(windows))]
+        let _ = clicked;
+    }
+
+    fn application(&mut self, ui: &mut Ui, page: &mut Page) {
         let texts = text();
         self.switch(ui, texts.restore_session, texts.restore_session_hint, |s| {
             &mut s.restore_session
@@ -587,6 +682,7 @@ impl Cards<'_> {
                 &mut s.background
             });
         }
+        self.file_types(ui, page);
         self.switch(ui, texts.updates, texts.updates_hint, |s| {
             &mut s.check_updates
         });
