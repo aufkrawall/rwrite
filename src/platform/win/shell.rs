@@ -103,8 +103,7 @@ pub fn run(
     create: impl FnOnce(&egui::Context) -> Box<dyn Program>,
 ) -> Result<(), String> {
     let context = egui::Context::default();
-    let window = Window::new(options.placement, options.own_title_bar, options.on_top)
-        .map_err(|error| error.message())?;
+    let window = Window::new(&options).map_err(|error| error.message())?;
     crate::trace(format_args!("window created"));
     let repaint = Arc::new(Repaint {
         due: Mutex::new(None),

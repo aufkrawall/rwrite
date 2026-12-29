@@ -2,6 +2,7 @@
 
 mod clipboard;
 mod dialogs;
+mod install;
 mod instance;
 mod keyboard;
 mod present;
@@ -11,6 +12,7 @@ mod spelling;
 mod system;
 mod window;
 
+pub use install::{file_types_changed, install_folders, write_shortcut};
 pub use instance::pass_on;
 pub use shell::run;
 pub use spelling::{SpellChecker, spelling_languages};

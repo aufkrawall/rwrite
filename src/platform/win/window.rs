@@ -47,7 +47,7 @@ use windows::{
     core::{BOOL, PCWSTR, w},
 };
 
-use crate::platform::Placement;
+use crate::platform::{Placement, WindowKind, WindowOptions};
 
 pub const CLASS: PCWSTR = w!("rWriteWindow");
 /// Marks a message with files from another start of the program.
@@ -149,11 +149,19 @@ impl Waker {
 
 impl Window {
     /// The window is hidden at first.
-    pub fn new(
-        placement: Option<Placement>,
-        own_title_bar: bool,
-        on_top: bool,
-    ) -> windows::core::Result<Self> {
+    pub fn new(options: &WindowOptions) -> windows::core::Result<Self> {
+        let &WindowOptions {
+            placement,
+            own_title_bar,
+            on_top,
+            kind,
+            ..
+        } = options;
+        // Other starts of the program look for the window of the editor.
+        let (name, size) = match kind {
+            WindowKind::Editor => (CLASS, (960, 700)),
+            WindowKind::Setup => (w!("rWriteSetup"), (560, 440)),
+        };
         if own_title_bar {
             FRAME.set(Frame::Own);
         }
@@ -171,7 +179,7 @@ impl Window {
                 hIcon: icon.unwrap_or_default(),
                 hCursor: LoadCursorW(None, IDC_ARROW)?,
                 hbrBackground: HBRUSH::default(),
-                lpszClassName: CLASS,
+                lpszClassName: name,
                 ..WNDCLASSEXW::default()
             };
             RegisterClassExW(&class);
@@ -181,7 +189,7 @@ impl Window {
                 } else {
                     WINDOW_EX_STYLE::default()
                 },
-                CLASS,
+                name,
                 w!("rWrite"),
                 WS_OVERLAPPEDWINDOW,
                 CW_USEDEFAULT,
@@ -198,12 +206,12 @@ impl Window {
         unsafe { DragAcceptFiles(window, true) };
         let window = Self(window);
         WINDOW.set(Some(window));
-        window.place(placement);
+        window.place(placement, size);
         Ok(window)
     }
 
     /// Moves the hidden window to where it was, or to a good place on its monitor.
-    fn place(self, placement: Option<Placement>) {
+    fn place(self, placement: Option<Placement>, size: (i32, i32)) {
         let rect = |p: &Placement| RECT {
             left: p.x,
             top: p.y,
@@ -219,8 +227,8 @@ impl Window {
             None => {
                 let area = self.monitor().rcWork;
                 let scale = self.dpi() as i32;
-                let width = (960 * scale / 96).min((area.right - area.left) * 9 / 10);
-                let height = (700 * scale / 96).min((area.bottom - area.top) * 9 / 10);
+                let width = (size.0 * scale / 96).min((area.right - area.left) * 9 / 10);
+                let height = (size.1 * scale / 96).min((area.bottom - area.top) * 9 / 10);
                 let x = area.left + (area.right - area.left - width) / 2;
                 let y = area.top + (area.bottom - area.top - height) / 2;
                 (x, y, width, height)

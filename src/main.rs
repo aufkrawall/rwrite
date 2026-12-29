@@ -6,6 +6,8 @@ mod editor;
 mod i18n;
 mod platform;
 mod settings;
+#[cfg(windows)]
+mod setup;
 mod syntax;
 mod text;
 mod ui;
@@ -116,13 +118,13 @@ fn main() -> ExitCode {
     if let [command, from, to] = &raw[..]
         && command == "--write-file"
     {
-        return match write_file(Path::new(from), Path::new(to)) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                let code = error.raw_os_error().unwrap_or(1);
-                ExitCode::from(u8::try_from(code).unwrap_or(1).max(1))
-            }
-        };
+        let result = write_file(Path::new(from), Path::new(to));
+        let code = result.map_or_else(|error| error.raw_os_error().unwrap_or(1), |()| 0);
+        std::process::exit(code);
+    }
+    #[cfg(windows)]
+    if let Some(code) = setup::run(&raw) {
+        std::process::exit(code);
     }
     let arguments = Arguments::read(raw.into_iter());
     let start = app::Start::load();

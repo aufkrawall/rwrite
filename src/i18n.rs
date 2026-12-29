@@ -241,6 +241,7 @@ texts! {
     setup_running: "rWrite is still running. Close it and try again." | "rWrite läuft noch. Beenden Sie es und versuchen Sie es erneut.";
     setup_retry: "Try again" | "Erneut versuchen";
     setup_damaged: "The setup file is damaged. Download it again." | "Die Setup-Datei ist beschädigt. Laden Sie sie erneut herunter.";
+    text_document: "Text document" | "Textdokument";
     setup_folder: "Folder" | "Ordner";
 }
 

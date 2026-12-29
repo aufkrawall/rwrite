@@ -143,8 +143,16 @@ pub struct Placement {
     pub maximized: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowKind {
+    #[default]
+    Editor,
+    Setup,
+}
+
 /// How the window starts.
 pub struct WindowOptions {
+    pub kind: WindowKind,
     pub placement: Option<Placement>,
     pub own_title_bar: bool,
     pub colors: Command,

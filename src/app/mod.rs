@@ -184,6 +184,7 @@ impl Start {
         let dark = is_dark(&self.settings, &self.system);
         let theme = Theme::new(&self.system, dark, self.settings.scheme);
         platform::WindowOptions {
+            kind: platform::WindowKind::Editor,
             placement: self.memory.placement,
             own_title_bar: self.settings.compact,
             colors: window_colors(&theme),

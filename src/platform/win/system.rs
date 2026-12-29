@@ -37,7 +37,10 @@ use windows::{
         },
         UI::{
             Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
-            Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW},
+            Shell::{
+                IsUserAnAdmin, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+                ShellExecuteW,
+            },
             WindowsAndMessaging::{
                 FE_FONTSMOOTHINGCLEARTYPE, FE_FONTSMOOTHINGORIENTATIONBGR, GetCaretBlinkTime,
                 GetSystemMetrics, SM_REMOTESESSION, SPI_GETCLIENTAREAANIMATION,
@@ -368,6 +371,21 @@ pub fn open_url(url: &str) {
     if url.starts_with("https://") || url.starts_with("http://") {
         shell_open(url, None);
     }
+}
+
+/// The page of Windows' settings where the program can become the default one.
+pub fn open_default_apps(all_users: bool) {
+    let scope = if all_users { "Machine" } else { "User" };
+    shell_open(
+        &format!("ms-settings:defaultapps?registeredApp{scope}=rWrite"),
+        None,
+    );
+}
+
+/// Whether this process may change what belongs to all users.
+pub fn is_administrator() -> bool {
+    // SAFETY: no preconditions.
+    unsafe { IsUserAnAdmin() }.as_bool()
 }
 
 pub fn show_in_folder(path: &Path) {
