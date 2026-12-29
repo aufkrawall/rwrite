@@ -159,9 +159,22 @@ pub struct WindowOptions {
     pub on_top: bool,
 }
 
-/// How text is smoothed. The default is right for every display.
+/// How strongly letters are fitted to whole pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Hinting {
+    None,
+    /// Only vertically, so that letters keep their width.
+    Slight,
+    #[default]
+    Normal,
+    /// Letters begin at whole pixels, too.
+    Full,
+}
+
+/// How the system smooths text. The default is right for every display.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextSmoothing {
+    pub hinting: Hinting,
     pub subpixel: egui::epaint::text::SubpixelMode,
     pub gamma: f32,
     pub contrast: f32,
@@ -172,6 +185,7 @@ pub struct TextSmoothing {
 impl Default for TextSmoothing {
     fn default() -> Self {
         Self {
+            hinting: Hinting::default(),
             subpixel: egui::epaint::text::SubpixelMode::Off,
             gamma: 1.8,
             contrast: 0.5,

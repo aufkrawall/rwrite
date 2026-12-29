@@ -4,11 +4,13 @@ use std::collections::HashMap;
 
 use egui::{
     Color32, Context, CornerRadius, FontFamily, FontId, Margin, Shadow, Stroke, Style as EguiStyle,
-    TextStyle, Visuals, epaint::FontColorTransferFunction, style::ScrollStyle,
+    TextStyle, Visuals,
+    epaint::{FontColorTransferFunction, LcdFilter},
+    style::ScrollStyle,
 };
 
 use crate::{
-    platform::{SystemTheme, TextSmoothing},
+    platform::{Hinting, SystemTheme, TextSmoothing},
     syntax::Style,
 };
 
@@ -364,10 +366,22 @@ impl Theme {
         let text = &mut visuals.text_options;
         text.color_transfer_function = FontColorTransferFunction::AtBlend;
         text.subpixel = smoothing.subpixel;
-        text.text_gamma = smoothing.gamma;
-        text.text_contrast = smoothing.contrast;
-        text.text_grayscale_contrast = smoothing.grayscale_contrast;
         text.cleartype_level = smoothing.cleartype_level;
+        // Like the profile "Sharp" of Trusty Task Man: a narrow filter, and strokes that are a
+        // little thinner than those of Windows.
+        text.lcd_filter = LcdFilter::LIGHT;
+        if self.dark {
+            text.text_gamma = (smoothing.gamma * 0.72).max(1.0);
+            text.text_contrast = 0.0;
+            text.text_grayscale_contrast = 0.0;
+        } else {
+            text.text_gamma = smoothing.gamma;
+            text.text_contrast = (smoothing.contrast - 0.5).max(0.0);
+            text.text_grayscale_contrast = (smoothing.grayscale_contrast - 0.5).max(0.0);
+        }
+        text.font_hinting = smoothing.hinting != Hinting::None;
+        // Quarters of a pixel keep the gaps between letters even.
+        text.subpixel_binning = smoothing.hinting != Hinting::Full;
 
         let mut style = EguiStyle {
             visuals,
@@ -530,6 +544,37 @@ fn editor_colors(colors: &SchemeColors, dark: bool, accent: Color32) -> EditorCo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_is_sharp_and_keeps_the_choice_of_the_system() {
+        use egui::epaint::text::SubpixelMode;
+        let context = Context::default();
+        let system = SystemTheme {
+            dark: true,
+            high_contrast: None,
+            accent: rgb(0x60CDFF),
+            text_scale: 1.0,
+            animations: true,
+            caret_blink: None,
+        };
+        for dark in [false, true] {
+            for subpixel in [SubpixelMode::Off, SubpixelMode::Rgb, SubpixelMode::Bgr] {
+                let smoothing = TextSmoothing {
+                    subpixel,
+                    ..TextSmoothing::default()
+                };
+                Theme::new(&system, dark, Scheme::Standard).apply(&context, &smoothing, &system);
+                let text = context.global_style().visuals.text_options;
+                assert_eq!(
+                    (text.subpixel, text.lcd_filter),
+                    (subpixel, LcdFilter::LIGHT)
+                );
+                assert_eq!(text.text_contrast, 0.0);
+                assert!(text.font_hinting && text.subpixel_binning);
+                assert_eq!(text.text_gamma < 1.5, dark);
+            }
+        }
+    }
 
     /// Text must stay readable in every scheme, whatever accent color the user has.
     #[test]

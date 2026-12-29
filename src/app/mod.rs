@@ -212,9 +212,10 @@ impl App {
         } = start;
         let theme = Theme::new(&system, is_dark(&settings, &system), settings.scheme);
         let look = make_look(&settings, &memory, &theme, &system);
-        theme.apply(context, &platform::text_smoothing(), &system);
-        fonts::install(context, settings.font.as_ref());
-        fonts::install_fallback(context);
+        let smoothing = platform::text_smoothing();
+        theme.apply(context, &smoothing, &system);
+        fonts::install(context, settings.font.as_ref(), smoothing.hinting);
+        fonts::install_fallback(context, smoothing.hinting);
         crate::trace(format_args!("fonts installed"));
         let (jobs, results) = channel();
         let mut app = Self {
@@ -1017,7 +1018,8 @@ impl App {
         set_language(&self.settings);
         self.restyle();
         if self.settings.font != old.font {
-            fonts::install(&self.context, self.settings.font.as_ref());
+            let hinting = platform::text_smoothing().hinting;
+            fonts::install(&self.context, self.settings.font.as_ref(), hinting);
         }
         if self.settings.compact != old.compact {
             let command = Command::SetOwnTitleBar(self.settings.compact);

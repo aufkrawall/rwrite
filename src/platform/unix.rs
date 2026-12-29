@@ -16,11 +16,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use egui::{ViewportBuilder, ViewportCommand, WindowLevel};
+use egui::{ViewportBuilder, ViewportCommand, WindowLevel, epaint::text::SubpixelMode};
 
 use super::{
-    Command, Event, FontFile, OpenRequest, Program, SystemTheme, TextSmoothing, TitleBarAreas,
-    WindowKind, WindowOptions, decode, encode,
+    Command, Event, FontFile, Hinting, OpenRequest, Program, SystemTheme, TextSmoothing,
+    TitleBarAreas, WindowKind, WindowOptions, decode, encode,
 };
 use crate::i18n::text;
 
@@ -123,8 +123,39 @@ pub fn theme() -> SystemTheme {
     }
 }
 
+/// The settings of Fontconfig, which the desktop sets.
 pub fn text_smoothing() -> TextSmoothing {
-    TextSmoothing::default()
+    static SMOOTHING: LazyLock<TextSmoothing> = LazyLock::new(|| {
+        let format = "%{antialias} %{rgba} %{hinting} %{hintstyle}";
+        let answer = ask_text("fc-match", &["--format", format, "sans-serif"]);
+        smoothing_in(&answer.unwrap_or_default())
+    });
+    *SMOOTHING
+}
+
+fn smoothing_in(answer: &str) -> TextSmoothing {
+    let mut values = answer.split(' ');
+    let mut next = || values.next().unwrap_or_default();
+    let (antialias, rgba, hinting, style) = (next(), next(), next(), next());
+    TextSmoothing {
+        // Without a known order of the colors, letters could get colored edges.
+        subpixel: match (antialias, rgba) {
+            ("True", "1") => SubpixelMode::Rgb,
+            ("True", "2") => SubpixelMode::Bgr,
+            _ => SubpixelMode::Off,
+        },
+        hinting: match (hinting, style) {
+            ("False", _) | (_, "0") => Hinting::None,
+            (_, "1") => Hinting::Slight,
+            (_, "2" | "3") => Hinting::Full,
+            _ => Hinting::Normal,
+        },
+        // Other programs on Linux do not correct the strength of letters.
+        gamma: 1.0,
+        contrast: 0.0,
+        grayscale_contrast: 0.0,
+        cleartype_level: 1.0,
+    }
 }
 
 pub fn language() -> Option<&'static str> {
@@ -691,6 +722,19 @@ mod tests {
         let expected = egui::Color32::from_rgb(51, 102, 255);
         assert_eq!(accent_in(answer), Some(expected));
         assert_eq!(accent_in("(<<uint32 0>>,)"), None);
+    }
+
+    #[test]
+    fn smoothing_follows_fontconfig() {
+        let read = |answer| {
+            let smoothing = smoothing_in(answer);
+            (smoothing.subpixel, smoothing.hinting)
+        };
+        assert_eq!(read("True 1 True 1"), (SubpixelMode::Rgb, Hinting::Slight));
+        assert_eq!(read("True 2 True 3"), (SubpixelMode::Bgr, Hinting::Full));
+        assert_eq!(read("True 5 False 3"), (SubpixelMode::Off, Hinting::None));
+        assert_eq!(read("False 1 True"), (SubpixelMode::Off, Hinting::Normal));
+        assert_eq!(read(""), (SubpixelMode::Off, Hinting::Normal));
     }
 
     #[test]

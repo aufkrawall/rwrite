@@ -7,6 +7,7 @@
 - **Menus and dialogs are drawn with egui** in the style of Windows 11, so they look right in dark mode and work on Linux. File, print and folder dialogs are those of the system.
 - **The setup is the program itself** with the documents appended by `build.py`.
 - **No bundled fonts:** the fonts of the system are read at the start, fallback fonts only when a character needs them.
+- **Text looks like "Sharp" in Trusty Task Man** (`crates/tm-ui/src/{theme,fonts}.rs` there): `LcdFilter::LIGHT`, harder hinting, dark gamma × 0.72, light contrast − 0.5, Segoe UI Variable at `opsz` 10.5. The values are in `src/ui/theme.rs` (`apply`) and `src/ui/fonts.rs` (`tweak`). Subpixel mode only if the system has it on, not in remote sessions.
 
 ## Layers
 

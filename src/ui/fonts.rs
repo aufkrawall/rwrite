@@ -10,13 +10,30 @@ use std::{
 
 use egui::{
     Context, FontData, FontDefinitions, FontFamily,
-    epaint::text::{FallbackRequest, FontInsert, FontTweak, VariationCoords},
+    epaint::text::{
+        FallbackRequest, FontInsert, FontTweak, HintingTarget, SmoothHinting, VariationCoords,
+    },
 };
 
 use crate::{
-    platform::{self, FontFile},
+    platform::{self, FontFile, Hinting},
     settings::EditorFont,
 };
+
+/// Fits letters to the pixels as the profile "Sharp" of Trusty Task Man does.
+fn tweak(hinting: Hinting, coords: VariationCoords) -> FontTweak {
+    let slight = hinting == Hinting::Slight;
+    FontTweak {
+        hinting_target: HintingTarget::Smooth(SmoothHinting {
+            light: slight,
+            // Without it, horizontal strokes are fitted harder.
+            symmetric_rendering: slight,
+            preserve_linear_metrics: slight,
+        }),
+        coords,
+        ..FontTweak::default()
+    }
+}
 
 fn load(file: &FontFile) -> Option<FontData> {
     let bytes = fs::read(&file.path).ok()?;
@@ -30,7 +47,7 @@ fn first(candidates: &[FontFile]) -> Option<FontData> {
 }
 
 /// Sets up the fonts for the user interface and the text.
-pub fn install(context: &Context, font: Option<&EditorFont>) {
+pub fn install(context: &Context, font: Option<&EditorFont>, hinting: Hinting) {
     let mut fonts = FontDefinitions::default();
     let mut add = |name: &str, family: FontFamily, data: FontData| {
         fonts.font_data.insert(name.to_owned(), Arc::new(data));
@@ -39,14 +56,14 @@ pub fn install(context: &Context, font: Option<&EditorFont>) {
     };
     let ui = first(&platform::ui_fonts());
     if let Some(data) = ui {
-        // Segoe UI Variable has all weights in one file.
+        // Segoe UI Variable has all weights in one file, and a cut for text of this size. Other
+        // fonts ignore what they do not have.
+        let variant = |weight| VariationCoords::new([(b"wght", weight), (b"opsz", 10.5)]);
         let bold = match first(&platform::bold_ui_fonts()) {
-            Some(bold) => bold,
-            None => data.clone().tweak(FontTweak {
-                coords: VariationCoords::new([(b"wght", 600.0)]),
-                ..FontTweak::default()
-            }),
+            Some(bold) => bold.tweak(tweak(hinting, VariationCoords::default())),
+            None => data.clone().tweak(tweak(hinting, variant(600.0))),
         };
+        let data = data.tweak(tweak(hinting, variant(400.0)));
         add("ui", FontFamily::Proportional, data);
         add("bold", super::theme::bold(), bold);
     }
@@ -54,6 +71,7 @@ pub fn install(context: &Context, font: Option<&EditorFont>) {
         .and_then(|font| load(&font.file))
         .or_else(|| first(&platform::mono_fonts()));
     if let Some(data) = mono {
+        let data = data.tweak(tweak(hinting, VariationCoords::default()));
         add("mono", FontFamily::Monospace, data);
     }
     // A family without fonts would be an error.
@@ -67,15 +85,16 @@ pub fn install(context: &Context, font: Option<&EditorFont>) {
 }
 
 /// Loads other fonts when a text has characters that need them.
-pub fn install_fallback(context: &Context) {
-    context.add_font_provider(Arc::new(|request: &FallbackRequest<'_>| {
+pub fn install_fallback(context: &Context, hinting: Hinting) {
+    context.add_font_provider(Arc::new(move |request: &FallbackRequest<'_>| {
         let char = request.cluster.chars().next()?;
         platform::fonts_for(char).into_iter().find_map(|file| {
             if !has_char(&file, char) {
                 return None;
             }
             let name = format!("{}#{}", file.path.display(), file.index);
-            Some(FontInsert::new(&name, load(&file)?, Vec::new()))
+            let data = load(&file)?.tweak(tweak(hinting, VariationCoords::default()));
+            Some(FontInsert::new(&name, data, Vec::new()))
         })
     }));
 }
