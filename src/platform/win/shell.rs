@@ -92,6 +92,11 @@ fn with_shell(action: impl FnOnce(&mut Shell)) {
     });
 }
 
+/// Pixels per unit of egui, with the larger text that the user may have chosen in Windows.
+fn scale_of(window: Window) -> f32 {
+    window.dpi() as f32 / 96.0 * system::theme().text_scale
+}
+
 /// Opens the window and runs until it is closed.
 pub fn run(
     options: WindowOptions,
@@ -122,7 +127,7 @@ pub fn run(
         pixels: Vec::new(),
         size: (0, 0),
         redraw: true,
-        scale: window.dpi() as f32 / 96.0,
+        scale: scale_of(window),
         events: Vec::new(),
         pointer: Pos2::ZERO,
         start: Instant::now(),
@@ -284,7 +289,7 @@ impl Shell {
             Message::Resized => self.context.request_repaint(),
             Message::Moved => self.report_placement(),
             Message::DpiChanged => {
-                self.scale = self.window.dpi() as f32 / 96.0;
+                self.scale = scale_of(self.window);
                 self.context.request_repaint();
             }
             Message::Focus(focused) => {
@@ -304,6 +309,8 @@ impl Shell {
                 self.report_placement();
             }
             Message::SettingsChanged => {
+                self.scale = scale_of(self.window);
+                self.context.request_repaint();
                 self.program
                     .event(Event::SystemThemeChanged(system::theme()));
             }
@@ -574,11 +581,20 @@ fn execute(command: Command) {
             }
         }
         Command::ChooseFileToSave { id, folder, name } => {
-            if let Some(path) = dialogs::save_file(window, folder.as_deref(), &name) {
-                answer(Event::SaveChosen(id, path));
-            }
+            answer(match dialogs::save_file(window, folder.as_deref(), &name) {
+                Some(path) => Event::SaveChosen(id, path),
+                None => Event::SaveCancelled(id),
+            });
         }
         Command::Print(job) => dialogs::print(window, &job),
+        Command::Paste => {
+            if let Some(text) = clipboard::text() {
+                with_shell(|shell| {
+                    shell.events.push(egui::Event::Paste(text));
+                    shell.context.request_repaint();
+                });
+            }
+        }
         Command::ShowInFolder(path) => system::show_in_folder(&path),
         Command::OpenUrl(url) => system::open_url(&url),
         Command::NewWindow(files) => instance::start_another(&files),

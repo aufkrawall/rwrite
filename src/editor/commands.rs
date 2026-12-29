@@ -933,6 +933,15 @@ impl Editor {
         });
     }
 
+    /// Replaces the word at the cursor.
+    pub fn replace_word(&mut self, word: &str) {
+        self.replace(Kind::Other, |editor, selection| Replacement {
+            range: words::word_at(editor.buffer(), selection.head),
+            text: word.to_owned(),
+            select: None,
+        });
+    }
+
     /// Finds out how the text is indented. Keeps the options if it is not clear.
     pub fn detect_indentation(&mut self) {
         const LINES: usize = 2000;

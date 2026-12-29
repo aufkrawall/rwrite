@@ -97,6 +97,11 @@ impl Language {
         Some((&block.open, &block.close))
     }
 
+    /// Mostly sentences, and not a program or data.
+    pub fn is_prose(&self) -> bool {
+        self.kind == Kind::Markdown
+    }
+
     fn is_word(&self, char: char) -> bool {
         crate::text::regex::is_word(char) || self.word_chars.contains(&char)
     }

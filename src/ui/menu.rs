@@ -89,6 +89,12 @@ impl<T> Entry<T> {
         }
     }
 
+    /// The letter that opens the entry.
+    #[cfg(test)]
+    pub fn mnemonic(&self) -> Option<char> {
+        mnemonic(self.text())
+    }
+
     fn can_be_chosen(&self) -> bool {
         match self {
             Self::Item { enabled, .. } => *enabled,

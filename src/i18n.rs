@@ -24,20 +24,31 @@ texts! {
     no_recent: "No recent files" | "Keine zuletzt geöffneten Dateien";
     clear_recent: "&Clear list" | "Liste &leeren";
     open_with: "Open with &encoding" | "Mit &Codierung öffnen";
-    lines: "&Lines" | "&Zeilen";
+    lines: "L&ines" | "Ze&ilen";
     selection: "Se&lection" | "A&uswahl";
-    bookmarks: "Book&marks" | "&Lesezeichen";
+    bookmarks: "Book&marks" | "Lesezei&chen";
     folding: "&Folding" | "&Einklappen";
-    letter_case: "&Upper and lower case" | "&Groß- und Kleinschreibung";
+    letter_case: "Upper and lower ca&se" | "Groß- und Kleinschrei&bung";
     zoom: "&Zoom" | "&Zoom";
     language: "&Syntax" | "&Syntax";
     plain_text: "Plain text" | "Nur Text";
     encoding: "&Encoding" | "&Codierung";
     line_endings: "Line en&dings" | "Zeilen&enden";
-    indentation: "&Indentation" | "&Einrückung";
+    indentation: "&Indentation" | "Einrück&ung";
     toolbar_buttons: "Toolbar buttons" | "Schaltflächen der Symbolleiste";
     reset: "Reset" | "Zurücksetzen";
     all_files: "All files" | "Alle Dateien";
+    automatic: "Automatic" | "Automatisch";
+    read_as: "Read the file again as" | "Datei neu lesen als";
+    check_now_menu: "Check for &updates" | "Nach &Updates suchen";
+    project_page_menu: "&Project page" | "&Projektseite";
+    no_suggestions: "No suggestions" | "Keine Vorschläge";
+    add_word: "Add to dictionary" | "Zum Wörterbuch hinzufügen";
+    save_first: "Save your changes first" | "Speichern Sie zuerst Ihre Änderungen";
+    save_elsewhere: "Save as…" | "Speichern unter …";
+    open_elsewhere: "{} is open in another tab." | "{} ist in einem anderen Tab geöffnet.";
+    reload_loses: "Your unsaved changes are replaced with the file on the disk. You can undo this." | "Ihre nicht gespeicherten Änderungen werden durch die Datei auf dem Datenträger ersetzt. Das lässt sich rückgängig machen.";
+    spell_languages: "Languages of the spell checking" | "Sprachen der Rechtschreibprüfung";
 
     untitled: "Untitled" | "Unbenannt";
     line_column: "Ln {}, Col {}" | "Z. {}, Sp. {}";
@@ -265,17 +276,17 @@ pub fn action(action: Action) -> &'static str {
     use Action::*;
     let (english, german) = match action {
         New => ("&New", "&Neu"),
-        NewWindow => ("New &window", "Neues &Fenster"),
+        NewWindow => ("New &window", "N&eues Fenster"),
         Open => ("&Open…", "Ö&ffnen …"),
         Save => ("&Save", "&Speichern"),
         SaveAs => ("Save &as…", "Speichern &unter …"),
         SaveAll => ("Save a&ll", "A&lle speichern"),
-        Reload => ("Re&load", "Neu &laden"),
-        Print => ("&Print…", "&Drucken …"),
-        CopyPath => ("&Copy path", "&Pfad kopieren"),
+        Reload => ("Reloa&d", "Neu la&den"),
+        Print => ("&Print…", "Druc&ken …"),
+        CopyPath => ("Cop&y path", "&Pfad kopieren"),
         ShowInFolder => ("Show in &folder", "Im &Ordner anzeigen"),
-        CloseTab => ("&Close", "S&chließen"),
-        CloseOthers => ("Close o&thers", "&Andere schließen"),
+        CloseTab => ("&Close", "Schl&ießen"),
+        CloseOthers => ("Close ot&hers", "&Andere schließen"),
         ReopenTab => ("Reopen closed &tab", "Geschlossenen &Tab wieder öffnen"),
         Quit => ("&Quit", "&Beenden"),
         Undo => ("&Undo", "&Rückgängig"),
@@ -284,9 +295,9 @@ pub fn action(action: Action) -> &'static str {
         Copy => ("&Copy", "&Kopieren"),
         Paste => ("&Paste", "&Einfügen"),
         SelectAll => ("Select &all", "Alle&s auswählen"),
-        Find => ("&Find…", "&Suchen …"),
-        Replace => ("R&eplace…", "E&rsetzen …"),
-        FindNext => ("Find &next", "&Weitersuchen"),
+        Find => ("&Find…", "Suc&hen …"),
+        Replace => ("R&eplace…", "Erset&zen …"),
+        FindNext => ("Find &next", "Wei&tersuchen"),
         FindPrevious => ("Find pre&vious", "&Vorheriges suchen"),
         GoToLine => ("&Go to line…", "&Gehe zu Zeile …"),
         AddNextOccurrence => ("Add &next occurrence", "&Nächstes Vorkommen hinzufügen"),
@@ -303,8 +314,8 @@ pub fn action(action: Action) -> &'static str {
         Outdent => ("&Outdent", "&Ausrücken"),
         ToggleComment => ("Toggle &comment", "&Kommentar ein/aus"),
         SortLines => ("&Sort", "&Sortieren"),
-        SortLinesDescending => ("Sort &descending", "A&bsteigend sortieren"),
-        RemoveDuplicateLines => ("&Remove duplicates", "&Doppelte entfernen"),
+        SortLinesDescending => ("Sort des&cending", "A&bsteigend sortieren"),
+        RemoveDuplicateLines => ("&Remove duplicates", "Do&ppelte entfernen"),
         RemoveEmptyLines => ("Re&move empty lines", "Leere Zeilen entfer&nen"),
         TrimTrailing => (
             "Remove &trailing spaces",
@@ -322,8 +333,8 @@ pub fn action(action: Action) -> &'static str {
             "Leerzeichen in &Tabulatoren umwandeln",
         ),
         InsertDateTime => ("Insert &date and time", "&Datum und Uhrzeit einfügen"),
-        CompleteWord => ("Complete &word", "Wort &vervollständigen"),
-        GoToBracket => ("Go to matching &bracket", "Zur zugehörigen &Klammer"),
+        CompleteWord => ("Complete &word", "Wort vervo&llständigen"),
+        GoToBracket => ("Go to matching brac&ket", "Zur zugehörigen &Klammer"),
         ToggleBookmark => ("&Toggle bookmark", "Lesezeichen &ein/aus"),
         NextBookmark => ("&Next bookmark", "&Nächstes Lesezeichen"),
         PreviousBookmark => ("&Previous bookmark", "&Vorheriges Lesezeichen"),
@@ -337,16 +348,16 @@ pub fn action(action: Action) -> &'static str {
         ZoomIn => ("Zoom &in", "Ver&größern"),
         ZoomOut => ("Zoom &out", "Ver&kleinern"),
         ZoomReset => ("&Reset", "&Zurücksetzen"),
-        FullScreen => ("&Full screen", "&Vollbild"),
+        FullScreen => ("F&ull screen", "&Vollbild"),
         AlwaysOnTop => ("&Always on top", "&Immer im Vordergrund"),
         ToggleToolbar => ("Tool&bar", "&Symbolleiste"),
         ToggleStatusBar => ("&Status bar", "St&atusleiste"),
         NextTab => ("Ne&xt tab", "Nächster &Tab"),
         PreviousTab => ("&Previous tab", "Vo&rheriger Tab"),
-        ReadOnly => ("&Read-only", "Sch&reibgeschützt"),
-        SpellCheck => ("&Spell checking", "&Rechtschreibprüfung"),
+        ReadOnly => ("Read-&only", "Schreibges&chützt"),
+        SpellCheck => ("S&pell checking", "&Rechtschreibprüfung"),
         Statistics => ("S&tatistics…", "Stat&istik …"),
-        Settings => ("Settin&gs…", "&Einstellungen …"),
+        Settings => ("Settin&gs…", "Einste&llungen …"),
         About => ("&About rWrite", "&Über rWrite"),
     };
     if is_german() { german } else { english }

@@ -4,7 +4,7 @@
 
 use std::{
     cell::Cell,
-    ffi::c_void,
+    ffi::{OsStr, c_void},
     io,
     path::{Path, PathBuf},
     time::Duration,
@@ -13,8 +13,11 @@ use std::{
 use egui::{Color32, epaint::text::SubpixelMode};
 use windows::{
     Win32::{
-        Foundation::{FILETIME, HWND},
-        Globalization::{GetACP, GetUserDefaultUILanguage},
+        Foundation::{CloseHandle, FILETIME, HWND},
+        Globalization::{
+            DATE_SHORTDATE, GetACP, GetDateFormatEx, GetTimeFormatEx, GetUserDefaultUILanguage,
+            TIME_NOSECONDS,
+        },
         Graphics::Gdi::{
             COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, COLOR_WINDOW,
             COLOR_WINDOWTEXT, GetSysColor, SYS_COLOR_INDEX,
@@ -27,13 +30,14 @@ use windows::{
             },
             SystemInformation::GetSystemTimePreciseAsFileTime,
             Threading::{
-                GetCurrentProcess, GetProcessTimes, HIGH_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
-                PROCESS_CREATION_FLAGS, SetPriorityClass,
+                GetCurrentProcess, GetExitCodeProcess, GetProcessTimes, HIGH_PRIORITY_CLASS,
+                INFINITE, NORMAL_PRIORITY_CLASS, PROCESS_CREATION_FLAGS, SetPriorityClass,
+                WaitForSingleObject,
             },
         },
         UI::{
             Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
-            Shell::ShellExecuteW,
+            Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW},
             WindowsAndMessaging::{
                 FE_FONTSMOOTHINGCLEARTYPE, FE_FONTSMOOTHINGORIENTATIONBGR, GetCaretBlinkTime,
                 GetSystemMetrics, SM_REMOTESESSION, SPI_GETCLIENTAREAANIMATION,
@@ -49,6 +53,9 @@ use windows::{
 
 use super::registry::{self, Root};
 use crate::platform::{FontFile, HighContrast, SystemTheme, TextSmoothing};
+
+/// The first of [`mono_fonts`].
+pub const DEFAULT_FONT: &str = "Consolas";
 
 const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const ACCENT: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
@@ -383,9 +390,82 @@ pub fn replace_file(new: &Path, target: &Path) -> io::Result<()> {
             None,
         )
     };
-    match replaced {
-        Ok(()) => Ok(()),
-        // Some file systems, such as network drives, cannot do that.
-        Err(_) => std::fs::rename(new, target),
+    Ok(replaced?)
+}
+
+/// Starts this program again with more rights, waits for it and returns whether it succeeded.
+pub fn run_as_administrator(arguments: &[&OsStr]) -> io::Result<()> {
+    let program = HSTRING::from(std::env::current_exe()?.as_os_str());
+    // Names of files on Windows cannot have quotation marks.
+    let quoted: Vec<String> = arguments
+        .iter()
+        .map(|argument| format!("\"{}\"", argument.to_string_lossy()))
+        .collect();
+    let parameters = HSTRING::from(quoted.join(" "));
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(program.as_ptr()),
+        lpParameters: PCWSTR(parameters.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..SHELLEXECUTEINFOW::default()
+    };
+    let mut code = 1;
+    // SAFETY: `cbSize` tells the size of the structure, and the strings live until the end. The
+    // handle is closed once.
+    unsafe {
+        ShellExecuteExW(&mut info)?;
+        WaitForSingleObject(info.hProcess, INFINITE);
+        let result = GetExitCodeProcess(info.hProcess, &mut code);
+        let _ = CloseHandle(info.hProcess);
+        result?;
+    }
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(code as i32))
+    }
+}
+
+/// The current time in the way the user has set up in Windows.
+pub fn date_and_time() -> String {
+    let mut date = [0u16; 100];
+    let mut time = [0u16; 100];
+    // SAFETY: the buffers live until the calls return. No time means the current one, and no name
+    // of a language means that of the user.
+    let (date_length, time_length) = unsafe {
+        let user = PCWSTR::null();
+        let format = PCWSTR::null();
+        (
+            GetDateFormatEx(user, DATE_SHORTDATE, None, format, Some(&mut date), None),
+            GetTimeFormatEx(user, TIME_NOSECONDS, None, format, Some(&mut time)),
+        )
+    };
+    // The length includes the zero at the end.
+    let text = |buffer: &[u16], length: i32| {
+        let length = (length.max(1) - 1) as usize;
+        String::from_utf16_lossy(&buffer[..length])
+    };
+    format!("{} {}", text(&date, date_length), text(&time, time_length))
+}
+
+/// Asks a server with the program `curl`, which is part of Windows.
+pub fn https_get(host: &str, path: &str) -> io::Result<String> {
+    use std::os::windows::process::CommandExt;
+    const NO_WINDOW: u32 = 0x0800_0000;
+    let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    let output = std::process::Command::new(Path::new(&windows).join(r"System32\curl.exe"))
+        // The first argument keeps it from reading settings of the user.
+        .args(["--disable", "--silent", "--fail", "--max-time", "15"])
+        .args(["--proto", "=https", "--max-filesize", "1000000"])
+        .args(["--user-agent", "rWrite"])
+        .arg(format!("https://{host}{path}"))
+        .creation_flags(NO_WINDOW)
+        .output()?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(io::Error::other(output.status.to_string()))
     }
 }

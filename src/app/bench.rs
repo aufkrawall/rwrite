@@ -1,0 +1,538 @@
+//! Runs the whole program without a window: for tests, and for pictures of all its parts.
+//!
+//! `RWRITE_PICTURES=<folder> cargo test pictures` writes the pictures as PPM files, which
+//! `tools/pictures.py` turns into PNG files.
+
+use std::path::{Path, PathBuf};
+
+use egui::{Context, Event, Key, Modifiers, PointerButton, Pos2, Rect, Vec2, pos2};
+
+use super::App;
+use crate::{
+    actions::Action,
+    platform::{Command, Program},
+    settings::Settings,
+};
+
+pub struct Bench {
+    pub app: App,
+    pub context: Context,
+    time: f64,
+    size: Vec2,
+    scale: f32,
+    painter: egui_software::Painter,
+    pixels: Vec<u32>,
+    pub commands: Vec<Command>,
+}
+
+impl Bench {
+    pub fn new(settings: Settings) -> Self {
+        Self::with_size(settings, Vec2::new(900.0, 600.0), 1.0)
+    }
+
+    pub fn with_size(settings: Settings, size: Vec2, scale: f32) -> Self {
+        let context = Context::default();
+        let app = App::for_test(&context, settings);
+        let mut bench = Self {
+            app,
+            context,
+            time: 0.0,
+            size,
+            scale,
+            painter: egui_software::Painter::new(),
+            pixels: Vec::new(),
+            commands: Vec::new(),
+        };
+        bench.frame(Vec::new());
+        bench.frame(Vec::new());
+        bench
+    }
+
+    pub fn frame(&mut self, events: Vec<Event>) {
+        self.time += 0.05;
+        let mut input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
+            max_texture_side: Some(8192),
+            time: Some(self.time),
+            events,
+            focused: true,
+            ..egui::RawInput::default()
+        };
+        if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+            viewport.native_pixels_per_point = Some(self.scale);
+        }
+        let app = &mut self.app;
+        let output = self.context.run_ui(input, |ui| app.frame(ui));
+        self.paint(output);
+        self.commands.extend(self.app.take_commands());
+        // What the shell would do right after the frame.
+        for command in &self.commands {
+            if let Command::Close = command {
+                return;
+            }
+        }
+    }
+
+    fn paint(&mut self, output: egui::FullOutput) {
+        let mut textures = output.textures_delta;
+        for (id, deltas) in &textures.set {
+            for delta in deltas {
+                self.painter.set_texture(*id, delta);
+            }
+        }
+        let width = (self.size.x * self.scale) as u32;
+        let height = (self.size.y * self.scale) as u32;
+        self.pixels.resize(width as usize * height as usize, 0);
+        let options = self.context.fonts(|fonts| *fonts.options());
+        self.painter.set_text_options(&options);
+        let options = self.context.tessellation_options(|options| *options);
+        let context = self.context.fonts(|fonts| egui_software::ShapeContext {
+            pixels_per_point: self.scale,
+            options,
+            font_tex_size: fonts.font_image_resolution(),
+            prepared_discs: fonts.texture_atlas().prepared_discs(),
+        });
+        let mut target =
+            egui_software::Target::new(&mut self.pixels, width, height).expect("right size");
+        let background = self.app.background();
+        self.painter
+            .paint_shapes_damaged(&mut target, &context, output.shapes, background, true);
+        for id in &textures.free {
+            self.painter.free_texture(*id);
+        }
+        textures.clear();
+    }
+
+    pub fn key(&mut self, key: Key, modifiers: Modifiers) {
+        for pressed in [true, false] {
+            self.frame(vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            }]);
+        }
+    }
+
+    pub fn text(&mut self, text: &str) {
+        self.frame(vec![Event::Text(text.to_owned())]);
+    }
+
+    pub fn click_with(&mut self, pos: Pos2, button: PointerButton) {
+        self.frame(vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            self.frame(vec![Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }]);
+        }
+        self.frame(Vec::new());
+    }
+
+    pub fn click(&mut self, x: f32, y: f32) {
+        self.click_with(pos2(x, y), PointerButton::Primary);
+    }
+
+    pub fn run(&mut self, action: Action) {
+        let shortcut = self.app.settings.shortcuts.of(action).first().copied();
+        let shortcut = shortcut.expect("has a shortcut");
+        self.key(
+            shortcut.key,
+            Modifiers {
+                alt: shortcut.alt,
+                ctrl: shortcut.ctrl,
+                shift: shortcut.shift,
+                mac_cmd: false,
+                command: shortcut.ctrl,
+            },
+        );
+    }
+
+    /// Lets animations and other threads finish.
+    pub fn settle(&mut self) {
+        for _ in 0..200 {
+            self.frame(Vec::new());
+            let busy = |tab: &super::Tab| tab.loading.is_some() || tab.saving;
+            if !self.app.tabs.iter().any(busy) && !self.app.keeping {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        self.frame(Vec::new());
+        self.frame(Vec::new());
+    }
+
+    pub fn open(&mut self, path: &Path) {
+        self.app.event(crate::platform::Event::Open(vec![
+            crate::platform::OpenRequest {
+                path: path.to_owned(),
+                position: None,
+            },
+        ]));
+        self.settle();
+    }
+
+    pub fn content(&self) -> String {
+        self.app.tab().editor.buffer().to_string()
+    }
+
+    fn save(&self, folder: &Path, name: &str) {
+        let width = (self.size.x * self.scale) as usize;
+        let mut bytes = format!("P6\n{width} {}\n255\n", self.pixels.len() / width).into_bytes();
+        for pixel in &self.pixels {
+            let [b, g, r, _] = pixel.to_le_bytes();
+            bytes.extend([r, g, b]);
+        }
+        std::fs::write(folder.join(format!("{name}.ppm")), bytes).expect("folder exists");
+    }
+}
+
+#[test]
+fn pictures() {
+    let Some(folder) = std::env::var_os("RWRITE_PICTURES").map(PathBuf::from) else {
+        return;
+    };
+    use crate::settings::Mode;
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/app/tab.rs");
+    let other = Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md");
+    let base = |mode| Settings {
+        mode,
+        check_updates: false,
+        ..Settings::default()
+    };
+    let size = Vec2::new(860.0, 560.0);
+    for (name, mode) in [("dark", Mode::Dark), ("light", Mode::Light)] {
+        let start = |settings| {
+            let mut bench = Bench::with_size(settings, size, 1.5);
+            bench.open(&sample);
+            bench
+        };
+        let mut bench = start(base(mode));
+        bench.save(&folder, &format!("{name}-one-file"));
+        bench.open(&other);
+        bench.run(Action::New);
+        bench.text("Some text that is not saved");
+        bench.run(Action::PreviousTab);
+        bench.run(Action::PreviousTab);
+        bench.run(Action::Replace);
+        bench.text("tab");
+        bench.settle();
+        bench.save(&folder, &format!("{name}-replace"));
+        bench.key(Key::Escape, Modifiers::NONE);
+
+        bench.click(27.0, 16.0);
+        bench.frame(vec![Event::PointerMoved(pos2(60.0, 140.0))]);
+        for _ in 0..10 {
+            bench.frame(Vec::new());
+        }
+        bench.save(&folder, &format!("{name}-menu"));
+        bench.key(Key::Escape, Modifiers::NONE);
+        bench.key(Key::Escape, Modifiers::NONE);
+
+        bench.run(Action::Quit);
+        bench.settle();
+        bench.save(&folder, &format!("{name}-dialog"));
+        bench.key(Key::Escape, Modifiers::NONE);
+        bench.run(Action::About);
+        bench.settle();
+        bench.save(&folder, &format!("{name}-about"));
+        bench.key(Key::Escape, Modifiers::NONE);
+
+        bench.app.settings.spelling = false;
+        bench.run(Action::Settings);
+        for (index, section) in ["look", "text", "editing", "files", "program", "keys"]
+            .iter()
+            .enumerate()
+        {
+            bench.click(60.0, 180.0 + index as f32 * 38.0);
+            bench.settle();
+            bench.save(&folder, &format!("{name}-settings-{section}"));
+        }
+
+        let mut bench = start(Settings {
+            compact: true,
+            ..base(mode)
+        });
+        bench.open(&other);
+        bench.settle();
+        bench.save(&folder, &format!("{name}-compact"));
+        bench.app.tab_mut().notify(super::Notice::ChangedOnDisk);
+        bench.app.tab_mut().notify(super::Notice::MixedEndings);
+        bench.settle();
+        bench.save(&folder, &format!("{name}-notices"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bench() -> Bench {
+        Bench::new(Settings {
+            check_updates: false,
+            ..Settings::default()
+        })
+    }
+
+    struct Temp(PathBuf);
+
+    impl Temp {
+        fn new(name: &str) -> Self {
+            let name = format!("rwrite-bench-{name}-{}", std::process::id());
+            let folder = std::env::temp_dir().join(name);
+            let _ = std::fs::remove_dir_all(&folder);
+            std::fs::create_dir_all(&folder).expect("temporary folder");
+            Self(folder)
+        }
+
+        fn file(&self, name: &str, text: &str) -> PathBuf {
+            let path = self.0.join(name);
+            std::fs::write(&path, text).expect("written");
+            path
+        }
+    }
+
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn typing_and_undoing() {
+        let mut bench = bench();
+        bench.text("Hello");
+        bench.key(Key::Enter, Modifiers::NONE);
+        bench.text("World");
+        assert_eq!(bench.content(), "Hello\nWorld");
+        assert!(bench.app.tab().is_modified());
+        while bench.app.tab().editor.document.can_undo() {
+            bench.run(Action::Undo);
+        }
+        assert_eq!(bench.content(), "");
+        assert!(!bench.app.tab().is_modified());
+    }
+
+    #[test]
+    fn a_file_is_changed_and_saved() {
+        let temp = Temp::new("save");
+        let path = temp.file("a.txt", "one\r\ntwo\r\n");
+        let mut bench = bench();
+        bench.open(&path);
+        assert_eq!(bench.app.tabs.len(), 1, "takes the place of the empty tab");
+        bench.text("x");
+        bench.run(Action::Save);
+        bench.settle();
+        assert_eq!(std::fs::read(&path).expect("exists"), b"xone\r\ntwo\r\n");
+        assert!(!bench.app.tab().is_modified());
+        // Another program changes the file while it is open, unchanged here.
+        std::fs::write(&path, "new").expect("written");
+        bench.app.event(crate::platform::Event::Focused(true));
+        for _ in 0..100 {
+            bench.settle();
+            if bench.content() == "new" {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(bench.content(), "new");
+    }
+
+    #[test]
+    fn changes_of_two_programs_are_not_lost() {
+        let temp = Temp::new("conflict");
+        let path = temp.file("a.txt", "one");
+        let mut bench = bench();
+        bench.open(&path);
+        bench.text("mine ");
+        std::fs::write(&path, "theirs").expect("written");
+        bench.run(Action::Save);
+        bench.settle();
+        assert!(matches!(
+            bench.app.dialog,
+            Some(super::super::Dialog::Overwrite(..))
+        ));
+        assert_eq!(std::fs::read(&path).expect("exists"), b"theirs");
+        bench.key(Key::Enter, Modifiers::NONE); // "Cancel" is the default
+        assert!(bench.app.dialog.is_none());
+        assert_eq!(std::fs::read(&path).expect("exists"), b"theirs");
+        assert!(bench.app.tab().is_modified());
+    }
+
+    #[test]
+    fn closing_asks_for_unsaved_text() {
+        let mut bench = bench();
+        bench.text("text");
+        bench.run(Action::Quit);
+        assert!(bench.app.dialog.is_some());
+        let closes = |bench: &Bench| bench.commands.iter().any(|c| matches!(c, Command::Close));
+        assert!(!closes(&bench));
+        bench.text("lost");
+        assert_eq!(bench.content(), "text", "the dialog has the keyboard");
+        bench.key(Key::Escape, Modifiers::NONE);
+        assert!(bench.app.dialog.is_none() && !closes(&bench));
+        bench.run(Action::CloseTab);
+        assert!(bench.app.dialog.is_some());
+        bench.key(Key::Enter, Modifiers::NONE); // saves, which asks for a name
+        let asks = |command: &Command| matches!(command, Command::ChooseFileToSave { .. });
+        assert!(bench.commands.iter().any(asks));
+        let id = bench.app.tab().id;
+        bench.app.event(crate::platform::Event::SaveCancelled(id));
+        assert_eq!(bench.content(), "text");
+
+        let temp = Temp::new("closing");
+        let path = temp.0.join("new.txt");
+        bench.run(Action::CloseTab);
+        bench.key(Key::Enter, Modifiers::NONE);
+        bench
+            .app
+            .event(crate::platform::Event::SaveChosen(id, path.clone()));
+        bench.settle();
+        assert_eq!(std::fs::read(&path).expect("exists"), b"text");
+        assert_eq!(bench.content(), "", "the tab was closed after saving");
+    }
+
+    #[test]
+    fn finding_while_typing() {
+        let mut bench = bench();
+        bench.text("one two three two");
+        bench.key(Key::Home, Modifiers::NONE);
+        bench.run(Action::Find);
+        bench.text("two");
+        bench.frame(Vec::new());
+        let selection = |bench: &Bench| bench.app.tab().editor.primary().range();
+        assert_eq!(selection(&bench), 4..7);
+        bench.key(Key::Enter, Modifiers::NONE);
+        assert_eq!(selection(&bench), 14..17);
+        bench.key(Key::Enter, Modifiers::SHIFT);
+        assert_eq!(selection(&bench), 4..7);
+        assert_eq!(
+            bench.content(),
+            "one two three two",
+            "typing went into the field"
+        );
+        bench.key(Key::Escape, Modifiers::NONE);
+        bench.text("2");
+        assert_eq!(
+            bench.content(),
+            "one 2 three two",
+            "the text has the keyboard again"
+        );
+    }
+
+    #[test]
+    fn menus_with_the_keyboard() {
+        let mut bench = bench();
+        bench.app.event(crate::platform::Event::MenuKey);
+        bench.frame(Vec::new());
+        bench.key(Key::ArrowRight, Modifiers::NONE);
+        bench.key(Key::ArrowRight, Modifiers::NONE);
+        bench.key(Key::ArrowDown, Modifiers::NONE);
+        let before = bench.app.settings.wrap;
+        bench.key(Key::Enter, Modifiers::NONE); // the first entry of "View"
+        assert_eq!(bench.app.settings.wrap, !before);
+        assert!(bench.app.menu.is_none());
+        bench.text("x");
+        assert_eq!(bench.content(), "x");
+    }
+
+    #[test]
+    fn menus_with_the_mouse() {
+        let mut bench = bench();
+        let file = bench.app.bar_anchors[0].center();
+        let edit = bench.app.bar_anchors[1].center();
+        bench.click(file.x, file.y);
+        assert!(bench.app.menu.is_some());
+        bench.frame(vec![Event::PointerMoved(edit)]);
+        bench.frame(Vec::new());
+        let kind = bench.app.menu.as_ref().map(|menu| menu.kind);
+        assert_eq!(kind, Some(super::super::MenuKind::Bar(1)));
+        bench.click(edit.x, edit.y);
+        assert!(bench.app.menu.is_none(), "a second click closes it");
+        bench.click(file.x, file.y);
+        bench.click(600.0, 400.0);
+        assert!(bench.app.menu.is_none());
+        bench.click(file.x, file.y);
+        // "New" is the first entry.
+        bench.click(file.x + 40.0, file.y + 35.0);
+        assert_eq!(bench.app.tabs.len(), 2);
+    }
+
+    #[test]
+    fn every_action_runs_everywhere() {
+        let mut bench = bench();
+        bench.text("fn main() {\n    let a = 1;\n}\nb\na");
+        for page in [false, true] {
+            for action in Action::ALL.iter().copied() {
+                if matches!(action, Action::Quit | Action::Settings) {
+                    continue;
+                }
+                if page {
+                    bench.app.page = Some(super::super::Page::default());
+                }
+                let context = bench.context.clone();
+                let ui = egui::Ui::new(context, egui::Id::unique("test"), egui::UiBuilder::new());
+                bench.app.run(&ui, action);
+                bench.frame(Vec::new());
+                bench.key(Key::Escape, Modifiers::NONE);
+                bench.key(Key::Escape, Modifiers::NONE);
+            }
+        }
+        assert!(bench.app.dialog.is_none());
+    }
+
+    #[test]
+    fn tabs_are_moved_with_the_mouse() {
+        let mut bench = bench();
+        bench.text("1");
+        bench.run(Action::New);
+        bench.text("2");
+        let ids: Vec<u64> = bench.app.tabs.iter().map(|tab| tab.id).collect();
+        let (from, to) = (pos2(60.0, 92.0), pos2(210.0, 92.0));
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        bench.frame(vec![Event::PointerMoved(from)]);
+        bench.frame(vec![button(from, true)]);
+        for step in 1..=10 {
+            let pos = from + (to - from) * step as f32 / 10.0;
+            bench.frame(vec![Event::PointerMoved(pos)]);
+        }
+        bench.frame(vec![button(to, false)]);
+        let moved: Vec<u64> = bench.app.tabs.iter().map(|tab| tab.id).collect();
+        assert_eq!(moved, [ids[1], ids[0]]);
+        assert_eq!(bench.content(), "1", "the moved tab is the active one");
+    }
+
+    #[test]
+    fn small_windows_do_not_break_the_layout() {
+        for (width, height) in [(380.0, 240.0), (200.0, 100.0), (50.0, 30.0)] {
+            for compact in [false, true] {
+                let settings = Settings {
+                    compact,
+                    check_updates: false,
+                    ..Settings::default()
+                };
+                let mut bench = Bench::with_size(settings, Vec2::new(width, height), 1.0);
+                bench.text("text\ntext");
+                bench.run(Action::New);
+                bench.run(Action::Replace);
+                bench
+                    .app
+                    .tab_mut()
+                    .notify(super::super::Notice::ChangedOnDisk);
+                bench.frame(Vec::new());
+                bench.run(Action::Settings);
+                bench.run(Action::Settings);
+                bench.run(Action::About);
+                bench.frame(Vec::new());
+            }
+        }
+    }
+}

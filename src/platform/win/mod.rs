@@ -7,11 +7,13 @@ mod keyboard;
 mod present;
 pub mod registry;
 mod shell;
+mod spelling;
 mod system;
 mod window;
 
 pub use instance::pass_on;
 pub use shell::run;
+pub use spelling::{SpellChecker, spelling_languages};
 pub use system::*;
 
 use windows::core::HSTRING;

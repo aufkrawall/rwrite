@@ -40,6 +40,8 @@ pub enum Event {
     WindowMoved(Placement),
     OpenChosen(Vec<PathBuf>, Option<Encoding>),
     SaveChosen(u64, PathBuf),
+    /// The user has closed the dialog for saving.
+    SaveCancelled(u64),
     Focused(bool),
 }
 
@@ -81,6 +83,8 @@ pub enum Command {
         name: String,
     },
     Print(PrintJob),
+    /// Sends the text of the clipboard to what has the keyboard.
+    Paste,
     ShowInFolder(PathBuf),
     OpenUrl(String),
     /// Starts another process with its own window.

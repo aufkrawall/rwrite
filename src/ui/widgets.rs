@@ -44,6 +44,17 @@ pub fn watch_keyboard(ui: &Ui) {
     }
 }
 
+/// Puts something at a place without moving what comes next.
+pub fn at<R>(
+    ui: &mut Ui,
+    rect: Rect,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let builder = egui::UiBuilder::new().id_salt(id).max_rect(rect);
+    add(&mut ui.new_child(builder))
+}
+
 pub fn text_width(ui: &Ui, text: &str, font: FontId) -> f32 {
     ui.painter()
         .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
@@ -365,7 +376,7 @@ pub fn text_field(
         .font(body())
         .desired_width(width - 20.0);
     let inner = Rect::from_center_size(rect.center(), vec2(width - 20.0, 19.0));
-    ui.put(inner, edit)
+    ui.place(inner, edit)
 }
 
 /// A number with buttons for less and more.

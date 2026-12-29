@@ -278,14 +278,21 @@ fn portable_folder() -> Option<&'static Path> {
     static FOLDER: OnceLock<Option<PathBuf>> = OnceLock::new();
     FOLDER
         .get_or_init(|| {
-            let program = std::env::current_exe().ok()?;
-            let folder = program.parent()?;
-            folder
-                .join("portable.txt")
-                .exists()
-                .then(|| folder.join("data"))
+            // Tests must not touch the files of the user.
+            #[cfg(test)]
+            return Some(std::env::temp_dir().join(format!("rwrite-data-{}", std::process::id())));
+            #[cfg(not(test))]
+            portable_beside_program()
         })
         .as_deref()
+}
+
+#[cfg(not(test))]
+fn portable_beside_program() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    let folder = program.parent()?;
+    let is_portable = folder.join("portable.txt").exists();
+    is_portable.then(|| folder.join("data"))
 }
 
 /// For files that belong to the user.

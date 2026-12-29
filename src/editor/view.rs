@@ -1393,7 +1393,19 @@ impl Editor {
             }
             if let Some(spelling) = &mut extras.spelling {
                 let content = self.document.buffer().slice(range.clone());
+                let is_prose = self.highlighter.language().is_none_or(|l| l.is_prose());
+                let spans = self.highlighter.line(self.document.buffer(), line.line);
                 for wrong in spelling(&content) {
+                    // In programs, only comments and strings have words.
+                    let at = range.start + wrong.start - line.line_start;
+                    let is_text = is_prose
+                        || spans.iter().any(|span| {
+                            span.range.contains(&at)
+                                && matches!(span.style, Style::Comment | Style::String)
+                        });
+                    if !is_text {
+                        continue;
+                    }
                     let start = left + line.x(range.start + wrong.start);
                     let end = left + line.x(range.start + wrong.end);
                     paint_wave(&text, start..end, line.y + sizes.row - 2.0, look.misspelled);
