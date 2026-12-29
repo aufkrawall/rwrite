@@ -63,10 +63,6 @@ pub fn starts_block(buffer: &Buffer, line: usize, tab_width: usize) -> bool {
 }
 
 impl Folds {
-    pub fn is_empty(&self) -> bool {
-        self.folds.is_empty()
-    }
-
     pub fn is_folded(&self, line: usize) -> bool {
         self.folds.iter().any(|fold| fold.start == line)
     }

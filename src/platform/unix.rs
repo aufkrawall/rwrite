@@ -347,9 +347,11 @@ struct Shell {
     areas: TitleBarAreas,
     own_title_bar: bool,
     maximized: bool,
+    on_top: bool,
     closing: bool,
     /// Alt was pressed, and nothing else since.
     alt: bool,
+    system: SystemTheme,
 }
 
 /// Opens the window and runs until it is closed.
@@ -378,7 +380,7 @@ pub fn run(
         renderer: eframe::Renderer::Software,
         ..eframe::NativeOptions::default()
     };
-    let own_title_bar = options.own_title_bar;
+    let (own_title_bar, on_top) = (options.own_title_bar, options.on_top);
     let owns_socket = LISTENER
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -396,8 +398,10 @@ pub fn run(
                 areas: TitleBarAreas::default(),
                 own_title_bar,
                 maximized: false,
+                on_top,
                 closing: false,
                 alt: false,
+                system: theme(),
             }))
         }),
     );
@@ -409,7 +413,16 @@ pub fn run(
 
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if std::mem::take(&mut self.on_top) {
+            self.execute(ui.ctx(), Command::SetOnTop(true));
+        }
         while let Ok(event) = self.events.try_recv() {
+            if let Event::SystemThemeChanged(system) = &event {
+                if *system == self.system {
+                    continue;
+                }
+                self.system = *system;
+            }
             self.program.event(event);
         }
         self.translate(ui);
@@ -472,6 +485,10 @@ impl Shell {
             // The program may ask to save first.
             ui.ctx().send_viewport_cmd(ViewportCommand::CancelClose);
             events.push(Event::CloseRequested);
+        }
+        if events.iter().any(|e| matches!(e, Event::Focused(true))) {
+            // The user may come back from the settings of the desktop.
+            self.later(ui.ctx(), || Some(Event::SystemThemeChanged(theme())));
         }
         for event in events {
             self.program.event(event);
@@ -547,7 +564,7 @@ impl Shell {
                 self.later(context, move || {
                     let files = choose(true, folder.as_deref(), &name);
                     let path = files.and_then(|files| files.into_iter().next());
-                    Some(path.map_or(Event::SaveCancelled(id), |p| Event::SaveChosen(id, p)))
+                    Some(path.map_or(Event::SaveCancelled, |p| Event::SaveChosen(id, p)))
                 });
             }
             Command::Print(job) => {

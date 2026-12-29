@@ -2,7 +2,7 @@
 
 use egui::{
     Align2, Color32, FontFamily, FontId, Id, Key, Margin, Painter, Rect, Response, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, Vec2, pos2, vec2,
+    StrokeKind, TextEdit, Ui, pos2, vec2,
 };
 
 use super::{
@@ -70,9 +70,7 @@ fn control_surface(
     response: &Response,
     enabled: bool,
 ) {
-    let fill = if !enabled {
-        theme.control_pressed
-    } else if response.is_pointer_button_down_on() {
+    let fill = if !enabled || response.is_pointer_button_down_on() {
         theme.control_pressed
     } else if response.hovered() {
         theme.control_hover
@@ -102,10 +100,6 @@ fn control_surface(
 
 pub fn button(ui: &mut Ui, theme: &Theme, text: &str) -> Response {
     button_with(ui, theme, text, false, true, 0.0)
-}
-
-pub fn accent_button(ui: &mut Ui, theme: &Theme, text: &str) -> Response {
-    button_with(ui, theme, text, true, true, 0.0)
 }
 
 pub fn button_with(
@@ -149,23 +143,6 @@ pub fn button_with(
 }
 
 /// A flat button with a symbol. `on` is for buttons that stay pressed.
-pub fn icon_button(
-    ui: &mut Ui,
-    theme: &Theme,
-    icon: Icon,
-    size: Vec2,
-    on: bool,
-    tip: &str,
-) -> Response {
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    paint_icon_button(ui, theme, rect, &response, icon, on, true);
-    if tip.is_empty() {
-        response
-    } else {
-        response.on_hover_text(tip)
-    }
-}
-
 pub fn paint_icon_button(
     ui: &Ui,
     theme: &Theme,

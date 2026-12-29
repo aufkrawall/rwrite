@@ -344,7 +344,11 @@ impl App {
             && let Some(time) = deadline.checked_duration_since(Instant::now())
             && let Ok(job) = self.results.recv_timeout(time)
         {
+            let is_preview = matches!(job, Job::Preview(..));
             self.handle_job(job);
+            if is_preview {
+                break; // the rest of a large file takes longer
+            }
         }
     }
 
@@ -1531,7 +1535,7 @@ impl Program for App {
                     self.start_saving(id, request);
                 }
             }
-            Event::SaveCancelled(_) => self.closing = None,
+            Event::SaveCancelled => self.closing = None,
             Event::Focused(focused) => {
                 self.focused = focused;
                 if focused {

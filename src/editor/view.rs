@@ -63,13 +63,15 @@ pub struct Look {
     pub styles: HashMap<Style, Color32>,
 }
 
+/// Finds misspelled words in a line.
+pub type Spelling<'a> = &'a mut dyn FnMut(&str) -> Vec<Range<usize>>;
+
 /// What the program adds to a text.
 #[derive(Default)]
 pub struct Extras<'a> {
     /// Matches of the search, in order.
     pub found: &'a [Range<usize>],
-    /// Finds misspelled words in a line.
-    pub spelling: Option<&'a mut dyn FnMut(&str) -> Vec<Range<usize>>>,
+    pub spelling: Option<Spelling<'a>>,
 }
 
 #[derive(Default)]
@@ -1201,12 +1203,12 @@ impl Editor {
                     self.set_selections(selections, primary);
                 }
             }
-            Some(Drag::Text { from, target }) => {
-                if 4.0 < from.distance(pointer) || target.is_some() {
-                    *target = Some(position);
-                }
+            Some(Drag::Text { from, target })
+                if 4.0 < from.distance(pointer) || target.is_some() =>
+            {
+                *target = Some(position);
             }
-            None => {}
+            Some(Drag::Text { .. }) | None => {}
         }
         self.view.stay();
         self.view.drag = drag;

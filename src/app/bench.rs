@@ -380,7 +380,7 @@ mod tests {
         let asks = |command: &Command| matches!(command, Command::ChooseFileToSave { .. });
         assert!(bench.commands.iter().any(asks));
         let id = bench.app.tab().id;
-        bench.app.event(crate::platform::Event::SaveCancelled(id));
+        bench.app.event(crate::platform::Event::SaveCancelled);
         assert_eq!(bench.content(), "text");
 
         let temp = Temp::new("closing");

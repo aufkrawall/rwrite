@@ -13,8 +13,15 @@
 | Folder | Content |
 | --- | --- |
 | `src/text/` | Text buffer, undo, encodings, search. No user interface |
-| `src/syntax/` | Highlighting and folding |
+| `src/syntax/` | Highlighting and folding, `languages.txt` |
 | `src/editor/` | Cursors, commands, layout and painting of the text area |
-| `src/ui/` | Theme, icons, menus, dialogs, settings page |
-| `src/platform/` | Window, dialogs, clipboard, printing. `win/` has all unsafe code |
-| `src/setup/` | Installer and uninstaller |
+| `src/ui/` | Theme, icons, controls, menus, fonts |
+| `src/app/` | The program: tabs, files, recovery, bars, dialogs, settings page. `bench.rs` runs all of it in tests, without a window |
+| `src/platform/` | Window, dialogs, clipboard, printing. `win/` has all unsafe code, `unix.rs` has none |
+| `src/setup/` | Installer and uninstaller, only on Windows |
+
+The program gets `Event`s from the shell and gives `Command`s back, which run after the frame. Slow work runs on threads that send a `Job`.
+
+## Measured
+
+2026-12-29, release build, 16 threads, with `tools/measure.py`: window shown after 46 ms (52 ms with 16 busy processes), 12.7 MB private memory, 42 MB working set. A 1 GB file shows its beginning at once, is complete after about 4 s and needs about its own size in memory. The program has 5.3 MB, of which 0.8 MB is own code; most of the rest is the text and drawing code of the fork.

@@ -273,7 +273,7 @@ pub fn fonts_for(char: char) -> Vec<FontFile> {
         0x0900..=0x0DFF | 0x1C50..=0x1C7F => &[("Nirmala.ttc", 0), ("Nirmala.ttf", 0)],
         0x0E00..=0x0EFF | 0x1780..=0x17FF => &[("LeelawUI.ttf", 0)],
         0x1000..=0x109F => &[("mmrtext.ttf", 0)],
-        0x1200..=0x139F | 0x13A0..=0x167F => &[("ebrima.ttf", 0), ("gadugi.ttf", 0)],
+        0x1200..=0x167F => &[("ebrima.ttf", 0), ("gadugi.ttf", 0)],
         0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7FF => &[("malgun.ttf", 0)],
         0x3040..=0x30FF | 0x31F0..=0x31FF => {
             &[("YuGothR.ttc", 0), ("msgothic.ttc", 0), ("msyh.ttc", 0)]

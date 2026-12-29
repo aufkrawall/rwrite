@@ -18,9 +18,9 @@ use windows::{
                 DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
             },
             Gdi::{
-                BeginPaint, EndPaint, GetMonitorInfoW, HBRUSH, InvalidateRect,
-                MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect,
-                MonitorFromWindow, PAINTSTRUCT, ScreenToClient,
+                BeginPaint, EndPaint, GetMonitorInfoW, HBRUSH, MONITOR_DEFAULTTONEAREST,
+                MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow,
+                PAINTSTRUCT, ScreenToClient,
             },
         },
         System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW},
@@ -497,11 +497,6 @@ impl Window {
             // SAFETY: as above.
             unsafe { SetCursor(Some(cursor)) };
         }
-    }
-
-    pub fn invalidate(self) {
-        // SAFETY: no rectangle means the whole window.
-        let _ = unsafe { InvalidateRect(Some(self.0), None, false) };
     }
 
     /// Where the list of candidates opens, or `None` where nothing can be typed.

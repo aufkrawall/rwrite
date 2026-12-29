@@ -151,6 +151,7 @@ impl Cards<'_> {
         });
     }
 
+    #[expect(clippy::too_many_arguments, reason = "one per part of the card")]
     fn number(
         &mut self,
         ui: &mut Ui,

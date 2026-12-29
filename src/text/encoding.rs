@@ -538,7 +538,7 @@ mod tests {
         let utf16 = |text: &str, unit: fn(u16) -> [u8; 2]| -> Vec<u8> {
             text.encode_utf16().flat_map(unit).collect()
         };
-        let all_bytes: Vec<u8> = (0..=255).filter(|b| ![b'\r', b'\n'].contains(b)).collect();
+        let all_bytes: Vec<u8> = (0..=255).filter(|b| !b"\r\n".contains(b)).collect();
         let cases: Vec<(Vec<u8>, Encoding)> = vec![
             (b"".to_vec(), Encoding::Utf8),
             (b"plain\r\ntext\r\n".to_vec(), Encoding::Utf8),

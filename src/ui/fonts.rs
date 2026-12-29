@@ -4,7 +4,7 @@ use std::{
     collections::BTreeMap,
     fs::{self, File},
     io::{Read, Seek, SeekFrom},
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
 };
 
@@ -132,7 +132,9 @@ fn tables(reader: &mut Reader, start: u64) -> Option<Tables> {
     let head = reader.bytes(start, 12)?;
     let count = u16_at(&head, 4)?.min(100);
     let list = reader.bytes(start + 12, count * 16)?;
-    list.chunks_exact(16)
+    list.as_chunks::<16>()
+        .0
+        .iter()
         .map(|entry| {
             let tag = [entry[0], entry[1], entry[2], entry[3]];
             Some((tag, (u32_at(entry, 8)? as u64, u32_at(entry, 12)?)))
@@ -162,8 +164,10 @@ fn names(table: &[u8]) -> Option<(String, String)> {
             let start = storage + u16_at(table, entry + 10)?;
             let units: Vec<u16> = table
                 .get(start..start + length)?
-                .chunks_exact(2)
-                .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_be_bytes(*pair))
                 .collect();
             const ENGLISH: usize = 0x409;
             if result.is_none() || language == ENGLISH {
@@ -203,7 +207,7 @@ pub fn monospaced() -> Vec<EditorFont> {
     found.into_values().collect()
 }
 
-fn inspect(path: &PathBuf, found: &mut BTreeMap<String, EditorFont>) -> Option<()> {
+fn inspect(path: &Path, found: &mut BTreeMap<String, EditorFont>) -> Option<()> {
     let mut reader = Reader::open(path)?;
     for (index, start) in starts(&mut reader)?.into_iter().enumerate() {
         let Some(tables) = tables(&mut reader, start) else {
@@ -227,7 +231,7 @@ fn inspect(path: &PathBuf, found: &mut BTreeMap<String, EditorFont>) -> Option<(
                 .or_insert_with(|| EditorFont {
                     name: family,
                     file: FontFile {
-                        path: path.clone(),
+                        path: path.to_owned(),
                         index: index as u32,
                     },
                 });
@@ -329,7 +333,7 @@ mod tests {
             let _ = inspect(&path, &mut found);
             assert!(found.is_empty());
             let file = FontFile {
-                path: path.clone(),
+                path: path.to_owned(),
                 index: 0,
             };
             assert!(!has_char(&file, 'a'));

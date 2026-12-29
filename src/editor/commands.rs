@@ -720,7 +720,8 @@ impl Editor {
             let last = buffer.line_count() - 1;
             // An empty line at the end is only the line break of the last one.
             let last = last - usize::from(last != 0 && buffer.line_range(last).is_empty());
-            blocks = vec![0..=last];
+            blocks.clear();
+            blocks.push(0..=last);
         }
         let mut edits = Vec::new();
         for lines in blocks {

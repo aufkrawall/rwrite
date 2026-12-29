@@ -41,7 +41,7 @@ pub enum Event {
     OpenChosen(Vec<PathBuf>, Option<Encoding>),
     SaveChosen(u64, PathBuf),
     /// The user has closed the dialog for saving.
-    SaveCancelled(u64),
+    SaveCancelled,
     Focused(bool),
 }
 

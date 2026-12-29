@@ -35,7 +35,6 @@ texts! {
     encoding: "&Encoding" | "&Codierung";
     line_endings: "Line en&dings" | "Zeilen&enden";
     indentation: "&Indentation" | "Einrück&ung";
-    toolbar_buttons: "Toolbar buttons" | "Schaltflächen der Symbolleiste";
     reset: "Reset" | "Zurücksetzen";
     all_files: "All files" | "Alle Dateien";
     automatic: "Automatic" | "Automatisch";
@@ -129,7 +128,6 @@ texts! {
     discard: "Discard" | "Verwerfen";
     update_available: "Version {} is available." | "Version {} ist verfügbar.";
     show_release: "Show" | "Anzeigen";
-    dismiss: "Dismiss" | "Ausblenden";
     make_editable: "Edit anyway" | "Trotzdem bearbeiten";
 
     statistics: "Statistics" | "Statistik";
@@ -151,7 +149,6 @@ texts! {
     check_failed: "The update check did not work." | "Die Suche nach Updates hat nicht funktioniert.";
     check_now: "Check for updates" | "Nach Updates suchen";
 
-    settings: "Settings" | "Einstellungen";
     back: "Back" | "Zurück";
     appearance: "Appearance" | "Darstellung";
     text_area: "Text area" | "Textbereich";

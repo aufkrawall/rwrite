@@ -582,7 +582,7 @@ fn execute(command: Command) {
         Command::ChooseFileToSave { id, folder, name } => {
             answer(match dialogs::save_file(window, folder.as_deref(), &name) {
                 Some(path) => Event::SaveChosen(id, path),
-                None => Event::SaveCancelled(id),
+                None => Event::SaveCancelled,
             });
         }
         Command::Print(job) => dialogs::print(window, &job),

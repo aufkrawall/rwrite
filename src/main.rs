@@ -1,4 +1,11 @@
 #![windows_subsystem = "windows"]
+#![cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "the setup and parts of the window exist only on Windows"
+    )
+)]
 
 mod actions;
 mod app;

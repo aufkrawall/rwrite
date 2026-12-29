@@ -281,9 +281,9 @@ mod tests {
         assert_eq!(all("Foo foo food", "foo", "w"), [0..3, 4..7]);
         assert_eq!(all("ÄÖ äö", "äö", ""), [0..4, 5..9]);
         assert_eq!(all("aaaa", "aa", ""), [0..2, 2..4]);
-        assert_eq!(all("a.c abc", "a.c", ""), [0..3]);
+        assert_eq!(all("a.c abc a.c", "a.c", ""), [0..3, 8..11]);
         assert_eq!(all("a.c abc", "a.c", "r"), [0..3, 4..7]);
-        assert_eq!(all("ab\nab", "b\na", ""), [1..4]);
+        assert_eq!(all("ab\nab\na", "b\na", ""), [1..4, 4..7]);
         assert_eq!(all("a\n\nb", "^", "r"), [0..0, 2..2, 3..3]);
         assert_eq!(all("ab", "x*", "r"), [0..0, 1..1, 2..2]);
     }
