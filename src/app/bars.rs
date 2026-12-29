@@ -1,6 +1,8 @@
 //! Menu bar, toolbar, tabs, title bar and status bar.
 
-use egui::{Align2, CornerRadius, Id, PointerButton, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{
+    Align2, CornerRadius, Id, PointerButton, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2,
+};
 
 use super::{
     App,
@@ -157,8 +159,7 @@ impl App {
     }
 
     pub(super) fn tab_bar(&mut self, ui: &mut Ui, rect: Rect) {
-        let line = Stroke::new(1.0, self.theme.divider);
-        ui.painter().hline(rect.x_range(), rect.max.y - 0.5, line);
+        ui.painter().rect_filled(rect, 0.0, self.theme.tab_strip);
         let _ = self.tabs_ui(ui, rect.with_min_x(rect.min.x + 6.0));
     }
 
@@ -228,20 +229,20 @@ impl App {
             };
             if is_active {
                 painter.rect_filled(place, round, self.theme.content);
-                if self.theme.high_contrast {
-                    let line = Stroke::new(2.0, self.theme.accent);
-                    painter.hline(place.x_range(), place.min.y + 1.0, line);
-                }
+                // Cut from the same rounded shape, so that the line follows the corners.
+                let line = place.with_max_y(place.min.y + 2.5);
+                let line = painter.with_clip_rect(line.intersect(area));
+                line.rect_filled(place, round, self.theme.accent);
             } else {
+                // A small gap keeps the tabs apart.
+                let inner = place.shrink2(vec2(1.0, 0.0));
+                painter.rect_filled(inner, round, self.theme.tab);
                 if hovered {
-                    let inner = place.shrink2(vec2(2.0, 2.0));
-                    painter.rect_filled(inner, RADIUS, self.theme.hover);
+                    painter.rect_filled(inner, round, self.theme.hover);
                 }
-                let next_is_active = index + 1 == self.active || index == self.active;
-                if !next_is_active && !hovered {
-                    let y = place.center().y;
+                if self.theme.high_contrast {
                     let line = Stroke::new(1.0, self.theme.divider);
-                    painter.vline(place.max.x, y - 8.0..=y + 8.0, line);
+                    painter.rect_stroke(inner, round, line, StrokeKind::Inside);
                 }
             }
             let color = if is_active {
@@ -374,6 +375,7 @@ impl App {
 
     /// The own title bar with the tabs in it.
     pub(super) fn title_bar(&mut self, ui: &mut Ui, rect: Rect) {
+        ui.painter().rect_filled(rect, 0.0, self.theme.tab_strip);
         let buttons = rect.max.x - 3.0 * CAPTION_BUTTON;
         let right = buttons - 30.0; // some space to grab the window
         let tabs = Rect::from_min_max(pos2(rect.min.x + 8.0, rect.min.y), pos2(right, rect.max.y));
