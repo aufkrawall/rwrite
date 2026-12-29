@@ -32,7 +32,10 @@ fn embed_resources(out_dir: &Path) {
             ("CompanyName", "aufkrawall"),
             ("FileDescription", "rWrite"),
             ("FileVersion", &version),
-            ("LegalCopyright", "Copyright (c) 2026 aufkrawall, MIT License"),
+            (
+                "LegalCopyright",
+                "Copyright (c) 2026 aufkrawall, MIT License",
+            ),
             ("OriginalFilename", "rwrite.exe"),
             ("ProductName", "rWrite"),
             ("ProductVersion", &version),
