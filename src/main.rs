@@ -2,6 +2,7 @@
 
 mod i18n;
 mod platform;
+mod syntax;
 mod text;
 
 fn trace(message: std::fmt::Arguments<'_>) {

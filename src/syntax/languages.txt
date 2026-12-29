@@ -1,0 +1,354 @@
+# Languages for the highlighting. The same format works for own languages, see docs/languages.md.
+
+[C]
+files = *.c *.h
+comment = //
+block = /* */
+string = " " \
+string = ' ' \
+preprocessor = #
+keywords = auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local alignas alignof constexpr static_assert thread_local typeof
+types = bool char double float int long short signed unsigned void size_t ssize_t ptrdiff_t intptr_t uintptr_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t wchar_t FILE
+constants = NULL true false nullptr EOF
+
+[C++]
+files = *.cpp *.cc *.cxx *.hpp *.hh *.hxx *.ipp *.inl *.ino *.cu *.hlsl *.glsl *.vert *.frag *.comp *.fx
+comment = //
+block = /* */
+string = R"( )" multiline
+string = " " \
+string = ' ' \
+preprocessor = #
+keywords = alignas alignof and and_eq asm auto bitand bitor break case catch class co_await co_return co_yield compl concept const const_cast consteval constexpr constinit continue decltype default delete do dynamic_cast else enum explicit export extern final for friend goto if import inline module mutable namespace new noexcept not not_eq operator or or_eq override private protected public register reinterpret_cast requires return sizeof static static_assert static_cast struct switch template this thread_local throw try typedef typeid typename union using virtual volatile while xor xor_eq
+types = bool char char8_t char16_t char32_t double float int long short signed unsigned void wchar_t size_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t string vector map set unordered_map unique_ptr shared_ptr optional float2 float3 float4 float4x4 vec2 vec3 vec4 mat4
+constants = NULL true false nullptr
+
+[C#]
+files = *.cs *.csx
+comment = //
+block = /* */
+string = """ """ multiline
+string = @" " multiline
+string = " " \
+string = ' ' \
+preprocessor = #
+keywords = abstract as async await base break case catch checked class const continue default delegate do else enum event explicit extern finally fixed for foreach get goto if implicit in init interface internal is lock namespace new operator out override params partial private protected public readonly record ref required return sealed set sizeof stackalloc static struct switch this throw try typeof unchecked unsafe using value var virtual volatile when where while with yield
+types = bool byte char decimal double dynamic float int long nint nuint object sbyte short string uint ulong ushort void
+constants = true false null
+
+[Rust]
+files = *.rs
+comment = //
+block = /* */ nested
+string = r#" "# multiline
+string = r" " multiline
+string = " " \ multiline
+string = ' ' \ char
+attribute = #[ ]
+attribute = #![ ]
+keywords = as async await break const continue crate dyn else enum extern fn for gen if impl in let loop macro_rules match mod move mut pub ref return self Self static struct super trait type union unsafe use where while yield
+types = bool char f32 f64 i8 i16 i32 i64 i128 isize str u8 u16 u32 u64 u128 usize Arc Box Cow HashMap HashSet Option Rc RefCell Result String Vec
+constants = true false None Some Ok Err
+
+[Go]
+files = *.go go.mod
+comment = //
+block = /* */
+string = ` ` multiline
+string = " " \
+string = ' ' \
+keywords = break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var
+types = any bool byte complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr
+constants = true false nil iota
+
+[Zig]
+files = *.zig *.zon
+comment = //
+string = " " \
+string = ' ' \
+keywords = addrspace align allowzero and anyframe anytype asm async await break callconv catch comptime const continue defer else enum errdefer error export extern fn for if inline linksection noalias noinline nosuspend opaque or orelse packed pub resume return struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while
+types = anyerror anyopaque bool c_int c_uint comptime_float comptime_int f16 f32 f64 f128 i8 i16 i32 i64 i128 isize noreturn type u8 u16 u32 u64 u128 usize void
+constants = true false null undefined
+
+[Java]
+files = *.java
+comment = //
+block = /* */
+string = """ """ \ multiline
+string = " " \
+string = ' ' \
+attribute = @
+keywords = abstract assert break case catch class const continue default do else enum exports extends final finally for goto if implements import instanceof interface module native new non-sealed package permits private protected public record requires return sealed static strictfp super switch synchronized this throw throws transient try var volatile while yield
+types = boolean byte char double float int long short void Boolean Double Integer List Long Map Object Set String
+constants = true false null
+
+[Kotlin]
+files = *.kt *.kts
+comment = //
+block = /* */ nested
+string = """ """ multiline
+string = " " \
+string = ' ' \
+attribute = @
+keywords = abstract actual annotation as break by catch class companion const constructor continue crossinline data do else enum expect external final finally for fun get if import in infix init inline inner interface internal is lateinit noinline object open operator out override package private protected public reified return sealed set super suspend tailrec this throw try typealias val value var vararg when where while
+types = Any Array Boolean Byte Char Double Float Int List Long Map Nothing Set Short String Unit
+constants = true false null
+
+[Swift]
+files = *.swift
+comment = //
+block = /* */ nested
+string = """ """ \ multiline
+string = " " \
+attribute = @
+keywords = actor any as associatedtype async await break case catch class continue default defer deinit do else enum extension fallthrough fileprivate final for func guard if import in indirect infix init inout internal is lazy let mutating nonisolated open operator override private protocol public repeat required rethrows return self Self some static struct subscript super switch throw throws try typealias unowned var weak where while
+types = Any Array Bool Character Dictionary Double Float Int Int32 Int64 Set String UInt Void
+constants = true false nil
+
+[JavaScript]
+files = *.js *.mjs *.cjs *.jsx
+comment = //
+block = /* */
+string = ` ` \ multiline
+string = " " \
+string = ' ' \
+keywords = async await break case catch class const continue debugger default delete do else export extends finally for from function get if import in instanceof let new of return set static super switch this throw try typeof var void while with yield
+types = Array Boolean Date Error JSON Map Math Number Object Promise RegExp Set String Symbol console document window
+constants = true false null undefined NaN Infinity
+
+[TypeScript]
+files = *.ts *.mts *.cts *.tsx
+comment = //
+block = /* */
+string = ` ` \ multiline
+string = " " \
+string = ' ' \
+attribute = @
+keywords = abstract as asserts async await break case catch class const continue debugger declare default delete do else enum export extends finally for from function get if implements import in infer instanceof interface is keyof let module namespace new of override private protected public readonly return satisfies set static super switch this throw try type typeof var void while with yield
+types = any bigint boolean never number object string symbol unknown Array Date Error JSON Map Math Partial Promise Record RegExp Set console document window
+constants = true false null undefined NaN Infinity
+
+[Python]
+files = *.py *.pyw *.pyi SConstruct SConscript
+comment = #
+string = """ """ \ multiline
+string = ''' ''' \ multiline
+string = " " \
+string = ' ' \
+attribute = @
+indent after = :
+keywords = and as assert async await break case class continue def del elif else except finally for from global if import in is lambda match nonlocal not or pass raise return try type while with yield
+types = bool bytearray bytes complex dict float frozenset int list object set str tuple Exception
+constants = True False None self cls Ellipsis NotImplemented
+
+[Ruby]
+files = *.rb *.rake Gemfile Rakefile *.gemspec
+comment = #
+block = =begin =end
+string = " " \ multiline
+string = ' ' \ multiline
+keywords = alias and begin BEGIN break case class def defined? do else elsif end END ensure for if in module next not or redo rescue retry return self super then undef unless until when while yield attr_accessor attr_reader attr_writer include extend require require_relative
+constants = true false nil __FILE__ __LINE__
+variables = @ $
+
+[PHP]
+files = *.php *.phtml
+comment = // #
+block = /* */
+string = " " \ multiline
+string = ' ' \ multiline
+variables = $
+keywords = abstract and as break callable case catch class clone const continue declare default do echo else elseif empty enum extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface isset list match namespace new or print private protected public readonly require require_once return static switch throw trait try unset use var while xor yield
+types = array bool float int iterable mixed never null object string void
+constants = true false null TRUE FALSE NULL
+
+[Lua]
+files = *.lua
+comment = --
+block = --[[ ]]
+string = [[ ]] multiline
+string = " " \
+string = ' ' \
+keywords = and break do else elseif end for function goto if in local not or repeat return then until while
+types = string table math io os coroutine
+constants = true false nil self
+
+[Perl]
+files = *.pl *.pm *.t
+comment = #
+string = " " \ multiline
+string = ' ' \ multiline
+variables = $ @ %
+keywords = and cmp continue do else elsif eq for foreach ge given gt if last le local lt my ne next no not or our package redo require return state sub unless until use when while xor print printf say die warn
+
+[Shell]
+files = *.sh *.bash *.zsh *.ksh .bashrc .bash_profile .profile .zshrc PKGBUILD *.install
+first line = sh bash zsh ksh dash
+comment = #
+string = " " \ multiline
+string = ' ' multiline
+variables = $
+keywords = case do done elif else esac fi for function if in select then time until while break continue return exit export local readonly declare typeset unset shift source alias eval exec set trap
+types = cd cp echo cat chmod chown cut find grep kill ln ls mkdir mv printf pwd read rm rmdir sed sleep sort tar tee test touch tr wait wget curl git make sudo
+constants = true false
+
+[PowerShell]
+files = *.ps1 *.psm1 *.psd1
+ignore case
+comment = #
+block = <# #>
+string = @" "@ multiline
+string = @' '@ multiline
+string = " " ` multiline
+string = ' ' multiline
+variables = $
+attribute = [ ]
+word characters = -
+keywords = begin break catch class continue data define do dynamicparam else elseif end enum exit filter finally for foreach from function hidden if in param process return static switch throw trap try until using while -and -or -not -eq -ne -gt -ge -lt -le -like -notlike -match -notmatch -contains -notcontains -in -notin -replace -split -join -is -isnot -as -f -band -bor -xor
+constants = $true $false $null
+
+[Batch]
+files = *.bat *.cmd
+ignore case
+comment = :: rem
+string = " "
+variables = %
+keywords = call cd chdir choice cls copy defined del dir do echo else endlocal equ erase errorlevel exist exit find findstr for geq goto gtr if in leq lss md mkdir move neq not nul path pause popd prompt pushd rd reg ren rename rmdir set setlocal shift start taskkill title type ver xcopy robocopy
+constants = on off enabledelayedexpansion enableextensions
+
+[SQL]
+files = *.sql
+ignore case
+comment = --
+block = /* */
+string = ' ' multiline
+string = " "
+keywords = add all alter and any as asc between by cascade case cast check column commit constraint create cross database declare default delete desc distinct drop else end except exists explain foreign from full function grant group having if in index inner insert intersect into is join key left like limit merge natural not of offset on or order outer over partition primary procedure recursive references replace returning revoke right rollback row rows select set table temporary then to transaction trigger truncate union unique update using values view when where while window with
+types = bigint binary bit blob boolean char date datetime decimal double float int integer interval json jsonb money nchar numeric nvarchar real serial smallint text time timestamp timestamptz tinyint uuid varbinary varchar
+constants = true false null
+
+[HTML]
+files = *.html *.htm *.xhtml *.vue *.svelte
+kind = markup
+block = <!-- -->
+
+[XML]
+files = *.xml *.xsd *.xsl *.xslt *.svg *.xaml *.csproj *.vcxproj *.props *.targets *.config *.manifest *.plist *.ui *.qrc *.kml *.rss *.resx *.nuspec *.wxs
+kind = markup
+block = <!-- -->
+
+[CSS]
+files = *.css *.scss *.less *.sass
+kind = css
+comment = //
+block = /* */
+string = " " \
+string = ' ' \
+word characters = -
+variables = $ --
+keywords = @media @import @font-face @keyframes @supports @charset @layer @container @mixin @include @extend @function @return @if @else @for @each @while @use @forward !important !default
+
+[JSON]
+files = *.json *.jsonc *.json5 *.webmanifest *.geojson .prettierrc .eslintrc
+kind = keys
+comment = //
+block = /* */
+string = " " \
+string = ' ' \
+constants = true false null
+
+[YAML]
+files = *.yaml *.yml .clang-format .clang-tidy
+kind = keys
+comment = #
+string = " " \ multiline
+string = ' ' multiline
+word characters = - .
+indent after = :
+constants = true false null yes no on off
+
+[TOML]
+files = *.toml Cargo.lock Pipfile poetry.lock
+kind = ini
+comment = #
+string = """ """ \ multiline
+string = ''' ''' multiline
+string = " " \
+string = ' '
+constants = true false
+
+[INI]
+files = *.ini *.cfg *.conf *.inf *.reg *.desktop *.service *.properties *.editorconfig *.gitconfig .gitconfig .gitmodules .npmrc .env *.env *.nfo *.theme *.url
+kind = ini
+comment = ; #
+string = " "
+constants = true false yes no on off
+
+[Markdown]
+files = *.md *.markdown *.mkd README CHANGELOG
+kind = markdown
+
+[Diff]
+files = *.diff *.patch *.rej
+kind = diff
+
+[Log]
+files = *.log
+kind = log
+string = " "
+keywords = info information debug trace notice verbose
+ignore case
+
+[Makefile]
+files = Makefile makefile GNUmakefile *.mk *.mak
+comment = #
+string = " " \
+string = ' '
+variables = $
+keywords = define else endef endif export ifdef ifeq ifndef ifneq include override unexport vpath
+tabs
+
+[CMake]
+files = CMakeLists.txt *.cmake
+ignore case
+comment = #
+block = #[[ ]]
+string = " " \ multiline
+variables = $
+keywords = add_compile_definitions add_compile_options add_custom_command add_custom_target add_definitions add_executable add_library add_subdirectory add_test cmake_minimum_required configure_file else elseif endforeach endfunction endif endmacro endwhile enable_testing execute_process file find_library find_package find_path find_program foreach function get_filename_component get_property if include include_directories install link_directories link_libraries list macro message option project return set set_property set_target_properties string target_compile_definitions target_compile_features target_compile_options target_include_directories target_link_libraries target_sources unset while
+constants = ON OFF TRUE FALSE PUBLIC PRIVATE INTERFACE REQUIRED STATIC SHARED VERSION
+
+[Dockerfile]
+files = Dockerfile *.dockerfile Containerfile
+comment = #
+string = " " \
+string = ' '
+variables = $
+keywords = ADD ARG AS CMD COPY ENTRYPOINT ENV EXPOSE FROM HEALTHCHECK LABEL MAINTAINER ONBUILD RUN SHELL STOPSIGNAL USER VOLUME WORKDIR
+
+[Pascal]
+files = *.pas *.pp *.dpr *.lpr
+ignore case
+comment = //
+block = { }
+block = (* *)
+string = ' '
+keywords = and array as asm begin case class const constructor destructor div do downto else end except exports file finalization finally for function goto if implementation in inherited initialization inline interface is label library mod not object of operator or out packed private procedure program property protected public published raise record repeat resourcestring set shl shr string then threadvar to try type unit until uses var virtual while with xor
+types = boolean byte cardinal char double extended int64 integer longint pointer real shortint single smallint word
+constants = true false nil
+
+[Assembly]
+files = *.asm *.s *.S *.nasm *.inc
+ignore case
+comment = ; // #
+block = /* */
+string = " " \
+string = ' ' \
+keywords = section segment global extern bits org equ db dw dd dq resb resw resd resq times align proc endp macro endm include
+types = eax ebx ecx edx esi edi esp ebp rax rbx rcx rdx rsi rdi rsp rbp r8 r9 r10 r11 r12 r13 r14 r15 xmm0 xmm1 xmm2 xmm3 ymm0 ymm1 ymm2 ymm3 al ah bl cl dl ax bx cx dx
+
+[LaTeX]
+files = *.tex *.sty *.cls *.bib
+comment = %
+variables = \
+string = $ $ \
