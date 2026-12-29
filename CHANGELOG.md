@@ -28,8 +28,8 @@
 ### Fixed
 
 - **Typing while a file loads:** what was typed no longer disappears when the file is there.
-- **Changes of other programs:** rWrite also asks before overwriting when a restored text is older than the file, and when another program has created the file in the meantime.
-- **Recovery copies:** if they cannot be written, rWrite tries again and asks before closing. Copies of the last session are deleted only when there are new ones.
+- **Changes of other programs:** rWrite also asks before overwriting when a restored text is older than the file, and when another program has created the file in the meantime, even while it is being saved.
+- **Recovery copies:** if they cannot be written, rWrite tries again and asks before closing. Copies of the last session are deleted only when there are new ones, and never because their list cannot be read or sessions were turned off.
 - **Reopening files at the start:** also works without "Open files in the existing window".
 - **Files that cannot be replaced:** if writing into them fails, the old content comes back.
 - **Binary files:** saving no longer changes them before "Edit anyway" is chosen.

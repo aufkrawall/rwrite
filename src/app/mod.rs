@@ -899,7 +899,8 @@ impl App {
         for orphan in store::orphans() {
             if self.settings.restore_session {
                 self.restore(orphan);
-            } else if !orphan.session.clean && orphan.has_unsaved_text() {
+            } else if orphan.has_unsaved_text() {
+                // Also after a normal end, if sessions were on then and are off now.
                 self.orphans.push(orphan);
             } else {
                 orphan.delete();

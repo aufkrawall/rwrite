@@ -107,6 +107,18 @@ pub enum Expected {
     Version(Stamp),
 }
 
+impl Expected {
+    /// For a file that exists.
+    fn check(self, target: &Path) -> Result<(), SaveProblem> {
+        let is_expected = match self {
+            Self::Anything => true,
+            Self::Missing => false,
+            Self::Version(stamp) => stamp == Stamp::of(target)?,
+        };
+        is_expected.then_some(()).ok_or(SaveProblem::Changed)
+    }
+}
+
 #[derive(Clone)]
 pub struct SaveRequest {
     pub path: PathBuf,
@@ -151,14 +163,7 @@ pub fn save(request: &SaveRequest) -> Result<Stamp, SaveProblem> {
     };
     let before = fs::metadata(&target).ok();
     if let Some(data) = &before {
-        let is_expected = match request.expected {
-            Expected::Anything => true,
-            Expected::Missing => false,
-            Expected::Version(stamp) => stamp == Stamp::of(&target)?,
-        };
-        if !is_expected {
-            return Err(SaveProblem::Changed);
-        }
+        request.expected.check(&target)?;
         if data.permissions().readonly() {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
         }
@@ -168,7 +173,7 @@ pub fn save(request: &SaveRequest) -> Result<Stamp, SaveProblem> {
 }
 
 /// The old file stays until the new one is complete.
-fn write(request: &SaveRequest, target: &Path, exists: bool) -> io::Result<()> {
+fn write(request: &SaveRequest, target: &Path, exists: bool) -> Result<(), SaveProblem> {
     let mut name = target.file_name().unwrap_or_default().to_owned();
     name.push(format!(".{}.tmp", std::process::id()));
     let new = target.with_file_name(name);
@@ -179,22 +184,26 @@ fn write(request: &SaveRequest, target: &Path, exists: bool) -> io::Result<()> {
     let mut file = match created {
         Ok(file) => file,
         // Nothing can be added to some folders, but the file itself can be written.
-        Err(_) if exists => return rewrite(target, write_to),
-        Err(error) => return Err(error),
+        Err(_) if exists => return Ok(rewrite(target, write_to)?),
+        Err(error) => return Err(error.into()),
     };
     let result = write_to(&mut file).and_then(|()| file.sync_all());
     drop(file);
-    let result = result.and_then(|()| {
+    let result = result.map_err(SaveProblem::from).and_then(|()| {
         if !exists {
-            return fs::rename(&new, target);
+            return place_new(&new, target);
+        }
+        // Writing a large file takes a while.
+        if target.exists() {
+            request.expected.check(target)?;
         }
         // Another program may have the file open, so that it can be written, but not replaced.
         platform::replace_file(&new, target).or_else(|error| {
             crate::trace(format_args!("not replaced, writing in place: {error}"));
             if target.exists() {
-                rewrite(target, write_to)
+                Ok(rewrite(target, write_to)?)
             } else {
-                fs::rename(&new, target) // Windows has stopped halfway
+                place_new(&new, target) // Windows has stopped halfway
             }
         })
     });
@@ -203,6 +212,32 @@ fn write(request: &SaveRequest, target: &Path, exists: bool) -> io::Result<()> {
         let _ = fs::remove_file(&new);
     }
     result
+}
+
+/// Gives a complete file its name, but never takes the place of a file that another program has
+/// created in the meantime. Renaming would do that without a word.
+fn place_new(new: &Path, target: &Path) -> Result<(), SaveProblem> {
+    let taken = |error: io::Error| match error.kind() {
+        io::ErrorKind::AlreadyExists => SaveProblem::Changed,
+        _ => SaveProblem::Io(error),
+    };
+    match fs::hard_link(new, target) {
+        Ok(()) => return Ok(fs::remove_file(new)?),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Err(taken(error)),
+        // Some drives, such as USB sticks with FAT, have no links.
+        Err(error) => crate::trace(format_args!("no link, copying: {error}")),
+    }
+    copy_new(new, target).map_err(taken)
+}
+
+fn copy_new(new: &Path, target: &Path) -> io::Result<()> {
+    let mut from = File::open(new)?;
+    let mut file = File::options().write(true).create_new(true).open(target)?;
+    let result = io::copy(&mut from, &mut file).and_then(|_| file.sync_all());
+    drop(file);
+    result.inspect_err(|_| {
+        let _ = fs::remove_file(target); // it was made here and is not complete
+    })
 }
 
 /// Writes into a file that cannot be replaced. A copy of the old content brings it back if that
@@ -349,6 +384,47 @@ mod tests {
         };
         assert!(matches!(save(&new), Err(SaveProblem::Changed)));
         assert_eq!(fs::read(&path).expect("exists"), b"x");
+    }
+
+    #[test]
+    fn a_file_that_appears_while_saving_is_not_overwritten() {
+        let folder = Folder::new("appears");
+        let path = folder.0.join("a.txt");
+        fs::write(&path, "theirs").expect("written");
+        let request = SaveRequest {
+            expected: Expected::Missing,
+            ..request(path.clone(), "mine")
+        };
+        // As if the file was not there yet when saving began.
+        let result = write(&request, &path, false);
+        assert!(matches!(result, Err(SaveProblem::Changed)));
+        // The way for drives without links.
+        let other = folder.0.join("b.txt");
+        fs::write(&other, "mine").expect("written");
+        let kind = copy_new(&other, &path).expect_err("exists").kind();
+        assert_eq!(kind, io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&path).expect("exists"), b"theirs");
+        copy_new(&other, &folder.0.join("c.txt")).expect("copied");
+        assert_eq!(fs::read(folder.0.join("c.txt")).expect("exists"), b"mine");
+        assert_eq!(fs::read_dir(&folder.0).expect("exists").count(), 3);
+    }
+
+    #[test]
+    fn a_change_during_a_long_save_is_noticed() {
+        let folder = Folder::new("during");
+        let path = folder.0.join("a.txt");
+        fs::write(&path, "old").expect("written");
+        let stamp = Stamp::of(&path).expect("exists");
+        fs::write(&path, "theirs").expect("written");
+        let request = SaveRequest {
+            expected: Expected::Version(stamp),
+            ..request(path.clone(), "mine")
+        };
+        // As if the first check had still found the old file.
+        let result = write(&request, &path, true);
+        assert!(matches!(result, Err(SaveProblem::Changed)));
+        assert_eq!(fs::read(&path).expect("exists"), b"theirs");
+        assert_eq!(fs::read_dir(&folder.0).expect("exists").count(), 1);
     }
 
     #[test]

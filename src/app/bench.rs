@@ -551,6 +551,21 @@ mod tests {
         second.app.store.take().expect("in use").delete();
     }
 
+    #[test]
+    fn kept_texts_are_offered_when_sessions_were_turned_off() {
+        let _guard = sessions();
+        let mut first = bench();
+        first.app.settings.restore_session = true;
+        first.text("draft");
+        first.run(Action::Quit);
+        assert!(closes(&first));
+        drop(first);
+        let mut second = bench();
+        second.app.take_over_sessions();
+        assert_eq!(second.app.orphans.len(), 1);
+        second.app.orphans.remove(0).delete();
+    }
+
     /// A recovery folder where the text of the current tab cannot be written.
     fn block_store(bench: &mut Bench) -> PathBuf {
         let store = store::Store::create().expect("temporary folder");

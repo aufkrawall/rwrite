@@ -216,13 +216,25 @@ fn orphans_in(parent: &Path) -> Vec<Orphan> {
         if lock.try_lock().is_err() {
             continue; // still running
         }
-        let list = fs::read_to_string(folder.join(LIST)).unwrap_or_default();
+        let list = match fs::read_to_string(folder.join(LIST)) {
+            Ok(list) => list,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(error) => {
+                // Such as a virus scanner that has the file open. The next start tries it again.
+                crate::trace(format_args!("list of a session not read: {error}"));
+                continue;
+            }
+        };
+        if list.is_empty() && has_texts(&folder) {
+            crate::trace(format_args!("texts without a list in {}", folder.display()));
+            continue;
+        }
         let mut session = parse(&list);
         for tab in &mut session.tabs {
             // A name from the list must not lead out of the folder.
             tab.text = tab.text.take().filter(|name| {
                 name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.')
-                    && folder.join(name).is_file()
+                    && folder.join(name).try_exists().unwrap_or(true)
             });
         }
         let orphan = Orphan {
@@ -240,6 +252,16 @@ fn orphans_in(parent: &Path) -> Vec<Orphan> {
         }
     }
     result
+}
+
+/// Whether there are texts, which must not be deleted without a list that tells about them.
+fn has_texts(folder: &Path) -> bool {
+    fs::read_dir(folder).map_or(true, |entries| {
+        entries.flatten().any(|entry| {
+            let path = entry.path();
+            path.extension().is_some_and(|e| e == "txt") && !path.ends_with(LIST)
+        })
+    })
 }
 
 fn to_text(session: &Session) -> String {
@@ -334,6 +356,40 @@ fn parse(text: &str) -> Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn texts_stay_if_the_list_cannot_be_read() {
+        let name = format!("rwrite-store-list-{}", std::process::id());
+        let parent = std::env::temp_dir().join(name);
+        let _ = fs::remove_dir_all(&parent);
+        let store = Store::create_in(&parent).expect("temporary folder");
+        let folder = store.folder().to_owned();
+        store
+            .writer()
+            .write("1.txt", &"draft".into())
+            .expect("written");
+        store.leave();
+        let text = folder.join("1.txt");
+        assert!(orphans_in(&parent).is_empty() && text.exists(), "no list");
+        fs::write(folder.join(LIST), "").expect("written");
+        assert!(orphans_in(&parent).is_empty() && text.exists(), "empty");
+        let list = "clean = 1\nactive = 0\ntab = 1\ntext = 1.txt\n";
+        fs::write(folder.join(LIST), list).expect("written");
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let mut options = File::options();
+            let locked = options.read(true).share_mode(0).open(folder.join(LIST));
+            let locked = locked.expect("exists");
+            assert!(orphans_in(&parent).is_empty() && text.exists(), "locked");
+            drop(locked);
+        }
+        let orphan = orphans_in(&parent).pop().expect("readable again");
+        assert_eq!(orphan.text("1.txt").expect("exists").to_string(), "draft");
+        orphan.delete();
+        assert_eq!(fs::read_dir(&parent).expect("exists").count(), 0);
+        let _ = fs::remove_dir(&parent);
+    }
 
     #[test]
     fn a_session_survives_the_program() {
