@@ -5,7 +5,7 @@
 ### New
 
 - **Text and code editor for Windows 11:** tabs, highlighting for 36 languages, folding, several cursors, block selection, bookmarks, word completion and `.editorconfig`, in English and German.
-- **Fast start:** the window is there about 50 ms after the start, also under full processor load. Another start opens its files in the existing window and brings that to the front.
+- **Fast start:** the window is there about 50 ms after the start, and usually within a quarter of a second under full processor load. Another start opens its files in the existing window and brings that to the front.
 - **Finding and replacing:** results while typing, with regular expressions, and in the selection only.
 - **Encodings and large files:** UTF-8, UTF-16 and 12 older encodings, and files up to about 1 GB that show their beginning at once.
 - **Recovery:** text that was not saved survives a crash.

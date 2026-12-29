@@ -8,7 +8,7 @@ A small, fast text and code editor for Windows 11, in the spirit of KWrite: more
 
 ## What it does
 
-- **Opens at once.** The window is there about 50 ms after the start, also when all processor cores are busy. Another start opens the file in the existing window and brings it to the front.
+- **Opens at once.** The window is there about 50 ms after the start, and usually within a quarter of a second when all processor cores are busy. Another start opens the file in the existing window and brings it to the front.
 - **Stays small.** One program file without installation requirements, about 13 MB of memory of its own.
 - **Edits code:** highlighting for 36 languages, folding, several cursors, block selection, comments, indentation, bookmarks, matching brackets, word completion with Ctrl+Space, `.editorconfig`.
 - **Finds and replaces** while you type, with regular expressions and only in the selection if you want.
