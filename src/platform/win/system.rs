@@ -1,0 +1,313 @@
+//! Settings of Windows, and small services.
+
+#![expect(unsafe_code, reason = "Windows functions have no safe interface")]
+
+use std::{
+    cell::Cell,
+    ffi::c_void,
+    io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use egui::{Color32, epaint::text::SubpixelMode};
+use windows::{
+    Win32::{
+        Foundation::{FILETIME, HWND},
+        Globalization::{GetACP, GetUserDefaultUILanguage},
+        Graphics::Gdi::{
+            COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, COLOR_WINDOW,
+            COLOR_WINDOWTEXT, GetSysColor, SYS_COLOR_INDEX,
+        },
+        Storage::FileSystem::{REPLACEFILE_IGNORE_MERGE_ERRORS, ReplaceFileW},
+        System::{
+            LibraryLoader::{
+                GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+                SetDefaultDllDirectories,
+            },
+            SystemInformation::GetSystemTimePreciseAsFileTime,
+            Threading::{
+                GetCurrentProcess, GetProcessTimes, HIGH_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
+                PROCESS_CREATION_FLAGS, SetPriorityClass,
+            },
+        },
+        UI::{
+            Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
+            Shell::ShellExecuteW,
+            WindowsAndMessaging::{
+                FE_FONTSMOOTHINGCLEARTYPE, FE_FONTSMOOTHINGORIENTATIONBGR, GetCaretBlinkTime,
+                GetSystemMetrics, SM_REMOTESESSION, SPI_GETCLIENTAREAANIMATION,
+                SPI_GETFONTSMOOTHING, SPI_GETFONTSMOOTHINGORIENTATION, SPI_GETFONTSMOOTHINGTYPE,
+                SPI_GETHIGHCONTRAST, SPI_GETWHEELSCROLLLINES, SW_SHOWNORMAL,
+                SYSTEM_PARAMETERS_INFO_ACTION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+                SystemParametersInfoW,
+            },
+        },
+    },
+    core::{HSTRING, PCSTR, PCWSTR, w},
+};
+
+use super::registry::{self, Root};
+use crate::platform::{HighContrast, SystemTheme, TextSmoothing};
+
+const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+const ACCENT: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
+
+/// A start should be quick even if all cores are busy. See [`end_fast_start`].
+pub fn begin_fast_start() {
+    set_priority(HIGH_PRIORITY_CLASS);
+    // From now on, libraries are only loaded from the folder of Windows.
+    // SAFETY: no preconditions.
+    let _ = unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) };
+}
+
+pub fn end_fast_start() {
+    set_priority(NORMAL_PRIORITY_CLASS);
+}
+
+fn set_priority(class: PROCESS_CREATION_FLAGS) {
+    // SAFETY: the handle stands for this process and needs no closing.
+    let _ = unsafe { SetPriorityClass(GetCurrentProcess(), class) };
+}
+
+/// How long this process exists.
+pub fn process_age() -> Duration {
+    let mut times = [FILETIME::default(); 4];
+    let [created, exited, kernel, user] = &mut times;
+    // SAFETY: the targets live until the calls return.
+    let now = unsafe {
+        let _ = GetProcessTimes(GetCurrentProcess(), created, exited, kernel, user);
+        GetSystemTimePreciseAsFileTime()
+    };
+    let ticks = |t: &FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+    Duration::from_nanos(ticks(&now).saturating_sub(ticks(&times[0])) * 100)
+}
+
+/// For settings that are a number or a truth value.
+fn parameter(action: SYSTEM_PARAMETERS_INFO_ACTION) -> Option<u32> {
+    let mut value = 0u32;
+    let target = Some((&raw mut value).cast());
+    // SAFETY: only used for settings whose value has 32 bits.
+    unsafe { SystemParametersInfoW(action, 0, target, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) }
+        .ok()?;
+    Some(value)
+}
+
+/// How many lines one notch of the wheel scrolls.
+pub fn scroll_lines() -> f32 {
+    const WHOLE_PAGE: u32 = u32::MAX;
+    match parameter(SPI_GETWHEELSCROLLLINES) {
+        Some(WHOLE_PAGE) => 30.0,
+        Some(lines) => lines.min(100) as f32,
+        None => 3.0,
+    }
+}
+
+pub fn theme() -> SystemTheme {
+    let dark = registry::number(Root::User, PERSONALIZE, "AppsUseLightTheme") == Some(0);
+    // Eight colors with 4 bytes, from light to dark; the fourth is the chosen one.
+    let palette = registry::bytes(Root::User, ACCENT, "AccentPalette").unwrap_or_default();
+    let shade = |index: usize| {
+        let color = palette.get(index * 4..index * 4 + 3)?;
+        Some(Color32::from_rgb(color[0], color[1], color[2]))
+    };
+    let accent = if dark {
+        shade(1).unwrap_or(Color32::from_rgb(0x60, 0xCD, 0xFF))
+    } else {
+        shade(4).unwrap_or(Color32::from_rgb(0x00, 0x5F, 0xB8))
+    };
+    let scale = registry::number(
+        Root::User,
+        r"Software\Microsoft\Accessibility",
+        "TextScaleFactor",
+    );
+    // SAFETY: no preconditions.
+    let blink = unsafe { GetCaretBlinkTime() };
+    SystemTheme {
+        dark,
+        high_contrast: high_contrast(),
+        accent,
+        text_scale: scale.unwrap_or(100).clamp(100, 225) as f32 / 100.0,
+        animations: parameter(SPI_GETCLIENTAREAANIMATION) != Some(0),
+        caret_blink: (blink != 0 && blink != u32::MAX)
+            .then(|| Duration::from_millis(u64::from(blink))),
+    }
+}
+
+fn high_contrast() -> Option<HighContrast> {
+    let mut info = HIGHCONTRASTW {
+        cbSize: size_of::<HIGHCONTRASTW>() as u32,
+        ..HIGHCONTRASTW::default()
+    };
+    // SAFETY: `cbSize` tells the size of the structure.
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            info.cbSize,
+            Some((&raw mut info).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    }
+    .ok()?;
+    if !info.dwFlags.contains(HCF_HIGHCONTRASTON) {
+        return None;
+    }
+    let color = |index: SYS_COLOR_INDEX| {
+        // SAFETY: no preconditions.
+        let [r, g, b, _] = unsafe { GetSysColor(index) }.to_le_bytes();
+        Color32::from_rgb(r, g, b)
+    };
+    Some(HighContrast {
+        background: color(COLOR_WINDOW),
+        text: color(COLOR_WINDOWTEXT),
+        selection: color(COLOR_HIGHLIGHT),
+        selected_text: color(COLOR_HIGHLIGHTTEXT),
+        disabled: color(COLOR_GRAYTEXT),
+        link: color(COLOR_HOTLIGHT),
+    })
+}
+
+/// The ClearType settings, without loading DirectWrite, which reads them from the same places.
+pub fn text_smoothing() -> TextSmoothing {
+    let mut result = TextSmoothing::default();
+    let value = |name| {
+        let key = r"Software\Microsoft\Avalon.Graphics\DISPLAY1";
+        registry::number(Root::User, key, name).map(|value| value as f32)
+    };
+    if let Some(gamma) = value("GammaLevel") {
+        result.gamma = (gamma / 1000.0).clamp(1.0, 2.2);
+    }
+    if let Some(contrast) = value("EnhancedContrastLevel") {
+        result.contrast = (contrast / 100.0).clamp(0.0, 10.0);
+    }
+    if let Some(level) = value("ClearTypeLevel") {
+        result.cleartype_level = (level / 100.0).clamp(0.0, 1.0);
+    }
+    // Remote sessions compress the picture, which makes the colored edges visible.
+    // SAFETY: no preconditions.
+    let remote = unsafe { GetSystemMetrics(SM_REMOTESESSION) } != 0;
+    let on = !remote
+        && parameter(SPI_GETFONTSMOOTHING).is_some_and(|value| value != 0)
+        && parameter(SPI_GETFONTSMOOTHINGTYPE) == Some(FE_FONTSMOOTHINGCLEARTYPE);
+    if on && value("PixelStructure") != Some(0.0) {
+        let order = parameter(SPI_GETFONTSMOOTHINGORIENTATION);
+        result.subpixel = if order == Some(FE_FONTSMOOTHINGORIENTATIONBGR) {
+            SubpixelMode::Bgr
+        } else {
+            SubpixelMode::Rgb
+        };
+    }
+    result
+}
+
+/// `Some("de")` for a German Windows.
+pub fn language() -> Option<&'static str> {
+    const GERMAN: u16 = 0x07;
+    // SAFETY: no preconditions.
+    let language = unsafe { GetUserDefaultUILanguage() };
+    (language & 0x3FF == GERMAN).then_some("de")
+}
+
+/// The number of the encoding that old programs use.
+pub fn code_page() -> u32 {
+    // SAFETY: no preconditions.
+    unsafe { GetACP() }
+}
+
+pub fn fonts_folder() -> PathBuf {
+    let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    Path::new(&windows).join("Fonts")
+}
+
+/// For the settings.
+pub fn config_folder() -> Option<PathBuf> {
+    Some(Path::new(&std::env::var_os("APPDATA")?).join("rWrite"))
+}
+
+/// For recovery files, which should not travel to other computers.
+pub fn state_folder() -> Option<PathBuf> {
+    Some(Path::new(&std::env::var_os("LOCALAPPDATA")?).join("rWrite"))
+}
+
+/// Makes system dialogs and the window menu dark. There is no documented way; the function has
+/// had this number since Windows 10 1903, and without it, they just stay light.
+pub fn set_dark_dialogs(dark: bool) {
+    thread_local!(static CURRENT: Cell<Option<bool>> = const { Cell::new(None) });
+    if CURRENT.replace(Some(dark)) == Some(dark) {
+        return;
+    }
+    const SET_PREFERRED_APP_MODE: usize = 135;
+    const FLUSH_MENU_THEMES: usize = 136;
+    const FORCE_DARK: i32 = 2;
+    const FORCE_LIGHT: i32 = 3;
+    // SAFETY: the library is part of Windows and stays loaded. The signatures are those that all
+    // Windows versions since 1903 have, and older ones are not supported.
+    unsafe {
+        let Ok(library) = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)
+        else {
+            return;
+        };
+        let function =
+            |number: usize| GetProcAddress(library, PCSTR(std::ptr::without_provenance(number)));
+        if let (Some(set), Some(flush)) = (
+            function(SET_PREFERRED_APP_MODE),
+            function(FLUSH_MENU_THEMES),
+        ) {
+            let set: extern "system" fn(i32) -> i32 = std::mem::transmute(set);
+            let flush: extern "system" fn() = std::mem::transmute(flush);
+            set(if dark { FORCE_DARK } else { FORCE_LIGHT });
+            flush();
+        }
+    }
+}
+
+fn shell_open(target: &str, parameters: Option<&str>) {
+    let parameters = parameters.map(HSTRING::from);
+    // SAFETY: the strings live until the call returns.
+    unsafe {
+        ShellExecuteW(
+            Some(HWND(std::ptr::null_mut::<c_void>())),
+            w!("open"),
+            &HSTRING::from(target),
+            parameters
+                .as_ref()
+                .map_or(PCWSTR::null(), |text| PCWSTR(text.as_ptr())),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+}
+
+/// Only for web addresses, so that a text cannot start a program.
+pub fn open_url(url: &str) {
+    if url.starts_with("https://") || url.starts_with("http://") {
+        shell_open(url, None);
+    }
+}
+
+pub fn show_in_folder(path: &Path) {
+    shell_open(
+        "explorer.exe",
+        Some(&format!("/select,\"{}\"", path.display())),
+    );
+}
+
+/// Puts `new` in the place of `target`, which keeps its permissions and attributes.
+pub fn replace_file(new: &Path, target: &Path) -> io::Result<()> {
+    // SAFETY: the strings live until the call returns.
+    let replaced = unsafe {
+        ReplaceFileW(
+            &HSTRING::from(target),
+            &HSTRING::from(new),
+            None,
+            REPLACEFILE_IGNORE_MERGE_ERRORS,
+            None,
+            None,
+        )
+    };
+    match replaced {
+        Ok(()) => Ok(()),
+        // Some file systems, such as network drives, cannot do that.
+        Err(_) => std::fs::rename(new, target),
+    }
+}
