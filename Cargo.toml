@@ -50,6 +50,10 @@ windows = { version = "0.62", features = [
 [target.'cfg(not(windows))'.dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["clipboard", "links", "software", "wayland", "x11"] }
 
+[dev-dependencies]
+# Draws the program without a window.
+egui_software = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.14" }
+
 [profile.release]
 opt-level = 3
 lto = "fat"

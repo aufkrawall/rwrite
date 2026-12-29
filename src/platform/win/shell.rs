@@ -17,7 +17,7 @@ use super::{
     window::{self, Areas, Message, Waker, Window},
 };
 use crate::platform::{
-    Command, Event, OpenRequest, Placement, Program, TitleBarAreas, WindowOptions,
+    Command, Event, OpenRequest, Placement, Program, TitleBarAreas, WindowOptions, decode,
 };
 
 /// When the next frame is due, also from other threads.
@@ -324,7 +324,7 @@ impl Shell {
             }
             Message::Passed(text) => {
                 self.window.come_to_front();
-                self.program.event(Event::Open(instance::decode(&text)));
+                self.program.event(Event::Open(decode(&text)));
             }
             Message::Close => self.program.event(Event::CloseRequested),
             Message::SessionEnding => self.program.event(Event::SessionEnding),

@@ -188,3 +188,46 @@ pub struct FontFile {
     /// The number of the font in a file with several ones.
     pub index: u32,
 }
+
+/// One line per file: line, column and path. A path cannot have a line break.
+fn encode(files: &[OpenRequest]) -> String {
+    files
+        .iter()
+        .map(|file| {
+            let (line, column) = file.position.unwrap_or_default();
+            format!("{line} {column} {}\n", file.path.display())
+        })
+        .collect()
+}
+
+pub fn decode(text: &str) -> Vec<OpenRequest> {
+    text.lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, ' ');
+            let position = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+            Some(OpenRequest {
+                path: PathBuf::from(parts.next()?),
+                position: (position != (0, 0)).then_some(position),
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_survive_the_way_to_another_process() {
+        let request = |path: &str, position| OpenRequest {
+            path: path.into(),
+            position,
+        };
+        let files = [
+            request(r"C:\a folder\ä 1.txt", None),
+            request(r"\\server\share\b.txt", Some((12, 3))),
+        ];
+        assert_eq!(decode(&encode(&files)), files);
+        assert_eq!(decode("nonsense\n1 x y\n"), []);
+    }
+}

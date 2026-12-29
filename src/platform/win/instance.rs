@@ -6,8 +6,6 @@
 
 #![expect(unsafe_code, reason = "window messages have no safe interface")]
 
-use std::path::PathBuf;
-
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, WAIT_ABANDONED, WAIT_OBJECT_0, WPARAM},
@@ -24,7 +22,7 @@ use windows::{
 };
 
 use super::window::{CLASS, OPEN_FILES};
-use crate::platform::OpenRequest;
+use crate::platform::{OpenRequest, encode};
 
 /// Whether another process has taken over the files. Otherwise, this one opens a window.
 pub fn pass_on(files: &[OpenRequest]) -> bool {
@@ -73,30 +71,6 @@ fn send(window: HWND, files: &[OpenRequest]) -> bool {
     answer == 1
 }
 
-/// One line per file: line, column and path. A path cannot have a line break.
-fn encode(files: &[OpenRequest]) -> String {
-    files
-        .iter()
-        .map(|file| {
-            let (line, column) = file.position.unwrap_or_default();
-            format!("{line} {column} {}\n", file.path.display())
-        })
-        .collect()
-}
-
-pub fn decode(text: &str) -> Vec<OpenRequest> {
-    text.lines()
-        .filter_map(|line| {
-            let mut parts = line.splitn(3, ' ');
-            let position = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
-            Some(OpenRequest {
-                path: PathBuf::from(parts.next()?),
-                position: (position != (0, 0)).then_some(position),
-            })
-        })
-        .collect()
-}
-
 /// Starts a process with a window of its own.
 pub fn start_another(files: &[OpenRequest]) {
     let Ok(program) = std::env::current_exe() else {
@@ -111,23 +85,4 @@ pub fn start_another(files: &[OpenRequest]) {
         command.arg(&file.path);
     }
     let _ = command.spawn();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn requests_survive_the_way_to_another_process() {
-        let request = |path: &str, position| OpenRequest {
-            path: path.into(),
-            position,
-        };
-        let files = [
-            request(r"C:\a folder\ä 1.txt", None),
-            request(r"\\server\share\b.txt", Some((12, 3))),
-        ];
-        assert_eq!(decode(&encode(&files)), files);
-        assert_eq!(decode("nonsense\n1 x y\n"), []);
-    }
 }
