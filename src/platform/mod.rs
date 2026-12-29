@@ -120,6 +120,8 @@ pub struct SystemTheme {
     pub animations: bool,
     /// Time between showing and hiding the cursor, or `None` if it does not blink.
     pub caret_blink: Option<std::time::Duration>,
+    /// For the monitors that show the window.
+    pub smoothing: TextSmoothing,
 }
 
 /// The colors that the user chose for best legibility.

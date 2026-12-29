@@ -64,9 +64,8 @@ pub fn show(task: Task) {
 impl SetupWindow {
     pub fn new(context: &egui::Context, system: SystemTheme, task: Task) -> Self {
         let theme = Theme::new(&system, system.dark, Scheme::Standard);
-        let smoothing = platform::text_smoothing();
-        theme.apply(context, &smoothing, &system);
-        fonts::install(context, None, smoothing.hinting);
+        theme.apply(context, &system);
+        fonts::install(context, None, system.smoothing.hinting);
         let is_install = matches!(task, Task::Install(..));
         let title = if is_install {
             text().setup_title
@@ -240,8 +239,7 @@ impl Program for SetupWindow {
             Event::SystemThemeChanged(system) if system != self.system => {
                 self.system = system;
                 self.theme = Theme::new(&system, system.dark, Scheme::Standard);
-                let smoothing = platform::text_smoothing();
-                self.theme.apply(&self.context, &smoothing, &system);
+                self.theme.apply(&self.context, &system);
                 self.commands.push(colors(&self.theme));
             }
             _ => {}

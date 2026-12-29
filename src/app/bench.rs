@@ -615,3 +615,91 @@ fn scroll_bars() {
     bench.frame(Vec::new());
     assert!(!is_thumb(&bench, 20.0, low) && !is_thumb(&bench, right, top + 5.0));
 }
+
+/// Text is drawn at whole pixels vertically, so a letter cannot be sharp in one line and blurred
+/// in the next, whatever the size of the font and the scale of the display.
+#[test]
+fn every_line_is_equally_sharp() {
+    let path = std::env::temp_dir().join(format!("rwrite-lines-{}.txt", std::process::id()));
+    std::fs::write(&path, "Hxgjp 0123 {Wave} illi\n".repeat(60)).expect("can write");
+    for scale in [1.0f32, 1.1, 1.25, 1.35, 1.5, 1.75, 2.25] {
+        for font_size in [8.0, 9.5, 11.0, 13.0] {
+            let settings = Settings {
+                font_size,
+                line_numbers: false,
+                highlight_line: false,
+                check_updates: false,
+                ..Settings::default()
+            };
+            let mut bench = Bench::with_size(settings, Vec2::new(500.0, 400.0), scale);
+            bench.open(&path);
+            let width = (500.0 * scale) as usize;
+            let background = {
+                let color = bench.app.theme.content;
+                egui_software::pack_rgb(color.r(), color.g(), color.b())
+            };
+            // Only the text, without the margin on the left and the scroll bar.
+            let area = (60.0 * scale) as usize..(300.0 * scale) as usize;
+            let rows: Vec<&[u32]> = bench
+                .pixels
+                .chunks_exact(width)
+                .map(|row| &row[area.clone()])
+                .skip((130.0 * scale) as usize)
+                .take((220.0 * scale) as usize)
+                .collect();
+            let is_empty = |row: &[u32]| row.iter().all(|pixel| *pixel == background);
+            // Lines are separated by empty rows.
+            let lines: Vec<&[&[u32]]> = rows
+                .split(|row| is_empty(row))
+                .filter(|line| !line.is_empty())
+                .collect();
+            assert!(lines.len() > 6, "{} lines at {scale}", lines.len());
+            let whole = &lines[1..lines.len() - 1];
+            assert!(
+                whole.iter().all(|line| *line == whole[0]),
+                "lines differ at scale {scale}, font size {font_size}"
+            );
+        }
+    }
+    let _ = std::fs::remove_file(path);
+}
+
+/// Windows draws fonts with hair-thin strokes stronger than their outlines, and so do we.
+#[cfg(windows)]
+#[test]
+fn thin_fonts_are_not_pale() {
+    use crate::{settings::EditorFont, settings::Mode, ui::fonts};
+    let path = std::env::temp_dir().join(format!("rwrite-thin-{}.txt", std::process::id()));
+    std::fs::write(&path, "illi mwm Wave 0123 HTLE\n".repeat(20)).expect("can write");
+    let all = fonts::monospaced();
+    let courier = all.iter().find(|font| font.name == "Courier New");
+    let courier = courier.expect("part of Windows");
+    for mode in [Mode::Dark, Mode::Light] {
+        let ink = |name: &str| {
+            let font = EditorFont {
+                name: name.to_owned(),
+                file: courier.file.clone(),
+            };
+            let settings = Settings {
+                font: Some(font),
+                mode,
+                line_numbers: false,
+                highlight_line: false,
+                check_updates: false,
+                ..Settings::default()
+            };
+            let mut bench = Bench::with_size(settings, Vec2::new(500.0, 400.0), 1.0);
+            bench.open(&path);
+            let background = i32::from(bench.app.theme.content.g());
+            let rows = bench.pixels.as_chunks::<500>().0.iter().skip(130).take(200);
+            let pixels = rows.flat_map(|row| &row[60..300]);
+            pixels
+                .map(|pixel| f64::from((i32::from(pixel.to_le_bytes()[1]) - background).abs()))
+                .sum::<f64>()
+        };
+        // The same file under another name is drawn as it is.
+        let ratio = ink("Courier New") / ink("Another");
+        assert!((1.12..1.4).contains(&ratio), "{mode:?}: {ratio:.2}");
+    }
+    let _ = std::fs::remove_file(path);
+}

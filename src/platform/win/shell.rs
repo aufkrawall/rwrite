@@ -8,7 +8,10 @@ use std::{
 
 use egui::{Pos2, Rect, Vec2, epaint::Color32};
 use egui_software::{Painter, PixelRect, ShapeContext, Target};
-use windows::Win32::{Foundation::RECT, Graphics::Gdi::HDC};
+use windows::Win32::{
+    Foundation::RECT,
+    Graphics::Gdi::{HDC, HMONITOR},
+};
 
 use super::{
     clipboard, dialogs, instance, keyboard,
@@ -72,6 +75,8 @@ struct Shell {
     /// The place before the full screen.
     full_screen: Option<Placement>,
     ime_active: bool,
+    /// Those that show the window.
+    monitors: Vec<HMONITOR>,
 }
 
 thread_local! {
@@ -136,7 +141,9 @@ pub fn run(
         own_title_bar: options.own_title_bar,
         full_screen: None,
         ime_active: false,
+        monitors: vec![system::main_monitor()],
     };
+    shell.check_monitors();
     execute(options.colors);
     // The picture is ready before the window appears. If it opens maximized, its size is known
     // only then, and Windows asks for the picture while showing it.
@@ -285,8 +292,14 @@ impl Shell {
                 self.events.push(Input::Ime(egui::ImeEvent::Commit(text)));
             }
             Message::MenuKey => self.program.event(Event::MenuKey),
-            Message::Resized => self.context.request_repaint(),
-            Message::Moved => self.report_placement(),
+            Message::Resized => {
+                self.check_monitors();
+                self.context.request_repaint();
+            }
+            Message::Moved => {
+                self.check_monitors();
+                self.report_placement();
+            }
             Message::DpiChanged => {
                 self.scale = scale_of(self.window);
                 self.context.request_repaint();
@@ -310,8 +323,8 @@ impl Shell {
             Message::SettingsChanged => {
                 self.scale = scale_of(self.window);
                 self.context.request_repaint();
-                self.program
-                    .event(Event::SystemThemeChanged(system::theme()));
+                self.monitors.clear();
+                self.check_monitors();
             }
             Message::Files(files) => {
                 let request = |path| OpenRequest {
@@ -346,6 +359,19 @@ impl Shell {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Every monitor can have its own ClearType settings.
+    fn check_monitors(&mut self) {
+        if self.window.is_minimized() && !self.monitors.is_empty() {
+            return;
+        }
+        let monitors = self.window.monitors();
+        if monitors != self.monitors {
+            let theme = system::theme_on(&monitors);
+            self.monitors = monitors;
+            self.program.event(Event::SystemThemeChanged(theme));
         }
     }
 

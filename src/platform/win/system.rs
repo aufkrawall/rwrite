@@ -13,14 +13,16 @@ use std::{
 use egui::{Color32, epaint::text::SubpixelMode};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, FILETIME, HWND},
+        Foundation::{CloseHandle, FILETIME, HWND, POINT},
         Globalization::{
             DATE_SHORTDATE, GetACP, GetDateFormatEx, GetTimeFormatEx, GetUserDefaultUILanguage,
             TIME_NOSECONDS,
         },
         Graphics::Gdi::{
             COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, COLOR_WINDOW,
-            COLOR_WINDOWTEXT, GetSysColor, SYS_COLOR_INDEX,
+            COLOR_WINDOWTEXT, DEVMODEW, DM_DISPLAYORIENTATION, DMDO_90, DMDO_270,
+            ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW, GetMonitorInfoW, GetSysColor, HMONITOR,
+            MONITOR_DEFAULTTOPRIMARY, MONITORINFOEXW, MonitorFromPoint, SYS_COLOR_INDEX,
         },
         Storage::FileSystem::{REPLACEFILE_IGNORE_MERGE_ERRORS, ReplaceFileW},
         System::{
@@ -59,6 +61,15 @@ use crate::platform::{FontFile, HighContrast, SystemTheme, TextSmoothing};
 
 /// The first of [`mono_fonts`].
 pub const DEFAULT_FONT: &str = "Consolas";
+/// Fonts with hair-thin strokes, which Windows draws stronger than others.
+pub const THIN_FONTS: &[&str] = &[
+    "Courier New",
+    "Fixed Miriam Transparent",
+    "Miriam Fixed",
+    "Rod",
+    "Rod Transparent",
+    "Simplified Arabic Fixed",
+];
 
 const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const ACCENT: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
@@ -113,7 +124,17 @@ pub fn scroll_lines() -> f32 {
     }
 }
 
+pub fn main_monitor() -> HMONITOR {
+    // SAFETY: no preconditions.
+    unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) }
+}
+
+/// Before there is a window.
 pub fn theme() -> SystemTheme {
+    theme_on(&[main_monitor()])
+}
+
+pub fn theme_on(monitors: &[HMONITOR]) -> SystemTheme {
     let dark = registry::number(Root::User, PERSONALIZE, "AppsUseLightTheme") == Some(0);
     // Eight colors with 4 bytes, from light to dark; the fourth is the chosen one.
     let palette = registry::bytes(Root::User, ACCENT, "AccentPalette").unwrap_or_default();
@@ -141,6 +162,7 @@ pub fn theme() -> SystemTheme {
         animations: parameter(SPI_GETCLIENTAREAANIMATION) != Some(0),
         caret_blink: (blink != 0 && blink != u32::MAX)
             .then(|| Duration::from_millis(u64::from(blink))),
+        smoothing: common_smoothing(monitors.iter().map(|monitor| text_smoothing(*monitor))),
     }
 }
 
@@ -177,13 +199,53 @@ fn high_contrast() -> Option<HighContrast> {
     })
 }
 
-/// The ClearType settings, without loading DirectWrite, which reads them from the same places.
-pub fn text_smoothing() -> TextSmoothing {
-    let mut result = TextSmoothing::default();
-    let value = |name| {
-        let key = r"Software\Microsoft\Avalon.Graphics\DISPLAY1";
-        registry::number(Root::User, key, name).map(|value| value as f32)
+/// Colored edges only where they are right for every monitor that shows the window.
+fn common_smoothing(mut all: impl Iterator<Item = TextSmoothing>) -> TextSmoothing {
+    let mut result = all.next().unwrap_or_default();
+    if all.any(|other| other != result) {
+        result.subpixel = SubpixelMode::Off;
+    }
+    result
+}
+
+/// The name of the monitor, such as `DISPLAY1`, and whether it stands upright. The parts of its
+/// pixels are then above each other instead of side by side.
+fn monitor_details(monitor: HMONITOR) -> Option<(String, bool)> {
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+    // SAFETY: `cbSize` tells that `info` is the larger one of the two possible structures.
+    unsafe { GetMonitorInfoW(monitor, (&raw mut info).cast()) }
+        .ok()
+        .ok()?;
+    let mut mode = DEVMODEW {
+        dmSize: size_of::<DEVMODEW>() as u16,
+        ..DEVMODEW::default()
     };
+    // SAFETY: the name ends with a zero, and `dmSize` tells the size of `mode`.
+    let is_known = unsafe {
+        EnumDisplaySettingsW(
+            PCWSTR(info.szDevice.as_ptr()),
+            ENUM_CURRENT_SETTINGS,
+            &mut mode,
+        )
+    };
+    let is_upright = is_known.as_bool() && mode.dmFields.contains(DM_DISPLAYORIENTATION) && {
+        // SAFETY: for displays, Windows fills in this part of the union.
+        let orientation = unsafe { mode.Anonymous1.Anonymous2.dmDisplayOrientation };
+        orientation == DMDO_90 || orientation == DMDO_270
+    };
+    let end = info.szDevice.iter().position(|unit| *unit == 0)?;
+    let name = String::from_utf16_lossy(&info.szDevice[..end]);
+    let name = name.trim_start_matches(r"\\.\").to_owned();
+    Some((name, is_upright))
+}
+
+/// The ClearType settings, without loading DirectWrite, which reads them from the same places.
+fn text_smoothing(monitor: HMONITOR) -> TextSmoothing {
+    let mut result = TextSmoothing::default();
+    let (name, is_upright) = monitor_details(monitor).unwrap_or_default();
+    let key = format!(r"Software\Microsoft\Avalon.Graphics\{name}");
+    let value = |name| registry::number(Root::User, &key, name).map(|value| value as f32);
     if let Some(gamma) = value("GammaLevel") {
         result.gamma = (gamma / 1000.0).clamp(1.0, 2.2);
     }
@@ -197,14 +259,18 @@ pub fn text_smoothing() -> TextSmoothing {
     // SAFETY: no preconditions.
     let remote = unsafe { GetSystemMetrics(SM_REMOTESESSION) } != 0;
     let on = !remote
+        && !is_upright
         && parameter(SPI_GETFONTSMOOTHING).is_some_and(|value| value != 0)
         && parameter(SPI_GETFONTSMOOTHINGTYPE) == Some(FE_FONTSMOOTHINGCLEARTYPE);
-    if on && value("PixelStructure") != Some(0.0) {
-        let order = parameter(SPI_GETFONTSMOOTHINGORIENTATION);
-        result.subpixel = if order == Some(FE_FONTSMOOTHINGORIENTATIONBGR) {
-            SubpixelMode::Bgr
-        } else {
-            SubpixelMode::Rgb
+    if on {
+        let is_reversed =
+            parameter(SPI_GETFONTSMOOTHINGORIENTATION) == Some(FE_FONTSMOOTHINGORIENTATIONBGR);
+        // The choice for this monitor comes first.
+        result.subpixel = match value("PixelStructure") {
+            Some(0.0) => SubpixelMode::Off,
+            Some(2.0) => SubpixelMode::Bgr,
+            None if is_reversed => SubpixelMode::Bgr,
+            _ => SubpixelMode::Rgb,
         };
     }
     result
@@ -485,5 +551,43 @@ pub fn https_get(host: &str, path: &str) -> io::Result<String> {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
         Err(io::Error::other(output.status.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colored_edges_only_if_right_for_every_monitor() {
+        let usual = TextSmoothing {
+            subpixel: SubpixelMode::Rgb,
+            ..TextSmoothing::default()
+        };
+        let upright = TextSmoothing::default();
+        let reversed = TextSmoothing {
+            subpixel: SubpixelMode::Bgr,
+            ..usual
+        };
+        let common = |all: &[TextSmoothing]| common_smoothing(all.iter().copied()).subpixel;
+        assert_eq!(common(&[usual]), SubpixelMode::Rgb);
+        assert_eq!(common(&[usual, usual]), SubpixelMode::Rgb);
+        assert_eq!(common(&[usual, upright]), SubpixelMode::Off);
+        assert_eq!(common(&[usual, reversed]), SubpixelMode::Off);
+        assert_eq!(common(&[]), SubpixelMode::Off);
+    }
+
+    #[test]
+    fn monitors_have_the_names_of_the_registry() {
+        // A computer without a display has no name to check.
+        if let Some((name, _)) = monitor_details(main_monitor()) {
+            let number = name
+                .strip_prefix("DISPLAY")
+                .or(name.strip_prefix("WinDisc"));
+            assert!(
+                number.is_some_and(|n| n.chars().all(|c| c.is_ascii_digit())),
+                "{name}"
+            );
+        }
     }
 }

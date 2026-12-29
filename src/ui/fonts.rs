@@ -201,6 +201,11 @@ fn names(table: &[u8]) -> Option<(String, String)> {
     Some((family, style))
 }
 
+/// Whether the letters need [`super::theme::THIN_FONT_BOOST`].
+pub fn is_thin(font: Option<&EditorFont>) -> bool {
+    font.is_some_and(|font| platform::THIN_FONTS.contains(&font.name.as_str()))
+}
+
 /// The fonts whose characters all have the same width, in alphabetical order. Takes a moment.
 pub fn monospaced() -> Vec<EditorFont> {
     let mut found = BTreeMap::new();

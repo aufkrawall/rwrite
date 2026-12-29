@@ -10,7 +10,7 @@ use egui::{
 };
 
 use crate::{
-    platform::{Hinting, SystemTheme, TextSmoothing},
+    platform::{Hinting, SystemTheme},
     syntax::Style,
     ui::scroll::ScrollColors,
 };
@@ -27,6 +27,9 @@ pub const RADIUS: f32 = 4.0;
 pub const RADIUS_LARGE: f32 = 8.0;
 pub const FONT: f32 = 14.0;
 pub const FONT_SMALL: f32 = 12.0;
+/// How strongly hair-thin letters are drawn a second time. Compared with DirectWrite, they are then
+/// as strong as those of other fonts.
+pub const THIN_FONT_BOOST: f32 = 0.8;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scheme {
@@ -348,7 +351,8 @@ impl Theme {
     }
 
     /// Everything that egui draws by itself, such as text fields and tooltips.
-    pub fn apply(&self, context: &Context, smoothing: &TextSmoothing, system: &SystemTheme) {
+    pub fn apply(&self, context: &Context, system: &SystemTheme) {
+        let smoothing = &system.smoothing;
         let mut visuals = if self.dark {
             Visuals::dark()
         } else {
@@ -566,26 +570,25 @@ fn editor_colors(colors: &SchemeColors, dark: bool, accent: Color32) -> EditorCo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::TextSmoothing;
 
     #[test]
     fn text_is_sharp_and_keeps_the_choice_of_the_system() {
         use egui::epaint::text::SubpixelMode;
         let context = Context::default();
-        let system = SystemTheme {
+        let mut system = SystemTheme {
             dark: true,
             high_contrast: None,
             accent: rgb(0x60CDFF),
             text_scale: 1.0,
             animations: true,
             caret_blink: None,
+            smoothing: TextSmoothing::default(),
         };
         for dark in [false, true] {
             for subpixel in [SubpixelMode::Off, SubpixelMode::Rgb, SubpixelMode::Bgr] {
-                let smoothing = TextSmoothing {
-                    subpixel,
-                    ..TextSmoothing::default()
-                };
-                Theme::new(&system, dark, Scheme::Standard).apply(&context, &smoothing, &system);
+                system.smoothing.subpixel = subpixel;
+                Theme::new(&system, dark, Scheme::Standard).apply(&context, &system);
                 let text = context.global_style().visuals.text_options;
                 assert_eq!(
                     (text.subpixel, text.lcd_filter),
@@ -613,6 +616,7 @@ mod tests {
                     text_scale: 1.0,
                     animations: true,
                     caret_blink: None,
+                    smoothing: TextSmoothing::default(),
                 };
                 for scheme in Scheme::ALL {
                     let theme = Theme::new(&system, dark, scheme);

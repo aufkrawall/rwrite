@@ -25,6 +25,8 @@ use super::{
 use crate::i18n::text;
 
 pub const DEFAULT_FONT: &str = "Monospace";
+/// Other programs on Linux do not draw any font stronger.
+pub const THIN_FONTS: &[&str] = &[];
 
 static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 /// Waits for the files of other starts of the program.
@@ -103,8 +105,9 @@ fn accent_in(answer: &str) -> Option<egui::Color32> {
 }
 
 pub fn theme() -> SystemTheme {
-    // Both at the same time, because each one takes a moment.
+    // All at the same time, because each one takes a moment.
     let accent = std::thread::spawn(|| desktop_setting("accent-color"));
+    let smoothing = std::thread::spawn(text_smoothing);
     let scheme = desktop_setting("color-scheme").unwrap_or_default();
     let accent = accent.join().ok().flatten();
     let dark = scheme.contains("uint32 1");
@@ -120,11 +123,12 @@ pub fn theme() -> SystemTheme {
         text_scale: 1.0,
         animations: true,
         caret_blink: Some(Duration::from_millis(530)),
+        smoothing: smoothing.join().unwrap_or_default(),
     }
 }
 
 /// The settings of Fontconfig, which the desktop sets.
-pub fn text_smoothing() -> TextSmoothing {
+fn text_smoothing() -> TextSmoothing {
     static SMOOTHING: LazyLock<TextSmoothing> = LazyLock::new(|| {
         let format = "%{antialias} %{rgba} %{hinting} %{hintstyle}";
         let answer = ask_text("fc-match", &["--format", format, "sans-serif"]);

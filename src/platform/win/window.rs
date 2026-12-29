@@ -18,9 +18,9 @@ use windows::{
                 DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
             },
             Gdi::{
-                BeginPaint, EndPaint, GetMonitorInfoW, HBRUSH, MONITOR_DEFAULTTONEAREST,
-                MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow,
-                PAINTSTRUCT, ScreenToClient,
+                BeginPaint, ClientToScreen, EndPaint, GetMonitorInfoW, HBRUSH, HMONITOR,
+                MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint,
+                MonitorFromRect, MonitorFromWindow, PAINTSTRUCT, ScreenToClient,
             },
         },
         System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW},
@@ -262,6 +262,28 @@ impl Window {
             let _ = GetMonitorInfoW(monitor, &mut info);
         }
         info
+    }
+
+    /// The monitors that show the content: at a border between monitors, more than one.
+    pub fn monitors(self) -> Vec<HMONITOR> {
+        let (width, height) = self.client_size();
+        let mut start = POINT::default();
+        // SAFETY: `start` lives until the call returns.
+        let _ = unsafe { ClientToScreen(self.0, &mut start) };
+        let (right, bottom) = (width.max(1) as i32 - 1, height.max(1) as i32 - 1);
+        let mut found = Vec::new();
+        for (x, y) in [(0, 0), (right, 0), (0, bottom), (right, bottom)] {
+            let corner = POINT {
+                x: start.x + x,
+                y: start.y + y,
+            };
+            // SAFETY: no preconditions.
+            let monitor = unsafe { MonitorFromPoint(corner, MONITOR_DEFAULTTONEAREST) };
+            if !found.contains(&monitor) {
+                found.push(monitor);
+            }
+        }
+        found
     }
 
     pub fn waker(self) -> Waker {
@@ -752,6 +774,14 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
             queue(Message::Moved);
             DONE
         }
+        // Also without the mouse, for example with Win+Shift+Arrow.
+        WM_MOVE => {
+            let is_new = QUEUE.with_borrow(|queue| !matches!(queue.last(), Some(Message::Moved)));
+            if is_new {
+                queue(Message::Moved);
+            }
+            DONE
+        }
         WM_DPICHANGED => {
             queue(Message::DpiChanged);
             // SAFETY: with this message, `l` is the address of the new rectangle.
@@ -928,7 +958,7 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
             queue(Message::Focus(message == WM_SETFOCUS));
             DONE
         }
-        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED => {
+        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED | WM_DISPLAYCHANGE => {
             queue(Message::SettingsChanged);
             default(window, message, w, l)
         }

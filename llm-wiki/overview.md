@@ -7,7 +7,7 @@
 - **Menus and dialogs are drawn with egui** in the style of Windows 11, so they look right in dark mode and work on Linux. File, print and folder dialogs are those of the system.
 - **The setup is the program itself** with the documents appended by `build.py`.
 - **No bundled fonts:** the fonts of the system are read at the start, fallback fonts only when a character needs them.
-- **Text looks like "Sharp" in Trusty Task Man** (`crates/tm-ui/src/{theme,fonts}.rs` there): `LcdFilter::LIGHT`, harder hinting, dark gamma × 0.72, light contrast − 0.5, Segoe UI Variable at `opsz` 10.5. The values are in `src/ui/theme.rs` (`apply`) and `src/ui/fonts.rs` (`tweak`). Subpixel mode only if the system has it on, not in remote sessions.
+- **Text looks like "Sharp" in Trusty Task Man** (`crates/tm-ui/src/{theme,fonts}.rs` there): `LcdFilter::LIGHT`, harder hinting, dark gamma × 0.72, light contrast − 0.5, Segoe UI Variable at `opsz` 10.5. The values are in `src/ui/theme.rs` (`apply`) and `src/ui/fonts.rs` (`tweak`). Subpixel mode only if the system has it on, not in remote sessions, not on monitors that stand upright, and not across monitors with different settings. Compared on 2026-12-29 with a copy of the code of Trusty Task Man: 728 combinations of 13 fonts, sizes, scales and themes gave identical pixels, and 637 the same letter spacing as DirectWrite. Against DirectWrite itself, letters are 5 to 12 % lighter, which is the choice of "Sharp". Courier New was 25 % lighter, because Windows draws hair-thin fonts stronger; such fonts are drawn a second time with `THIN_FONT_BOOST`. MS Gothic and SimSun differ at small sizes, where Windows uses the bitmaps inside those fonts.
 
 ## Layers
 

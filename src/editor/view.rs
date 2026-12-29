@@ -6,8 +6,8 @@
 use std::{collections::HashMap, ops::Range, rc::Rc, sync::Arc, time::Duration};
 
 use egui::{
-    Align2, Color32, CursorIcon, Event, FontId, Galley, Id, Key, Modifiers, Painter, PointerButton,
-    Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, text::CCursor, vec2,
+    Color32, CursorIcon, Event, FontId, Galley, Id, Key, Modifiers, Painter, PointerButton, Pos2,
+    Rect, Sense, Stroke, StrokeKind, Ui, Vec2, epaint::TextShape, pos2, text::CCursor, vec2,
 };
 
 use super::{
@@ -18,13 +18,18 @@ use super::{
 use crate::{
     syntax::{Span, Style},
     text::document::Selection,
-    ui::scroll::{SCROLL_BAR, ScrollBar, ScrollColors},
+    ui::{
+        scroll::{SCROLL_BAR, ScrollBar, ScrollColors},
+        theme::THIN_FONT_BOOST,
+    },
 };
 
 /// Colors and choices for showing a text.
 #[derive(Clone, Debug)]
 pub struct Look {
     pub font: FontId,
+    /// The strokes of the font are so thin that they need to be drawn stronger.
+    pub is_thin: bool,
     pub line_spacing: f32,
     pub wrap: bool,
     pub line_numbers: bool,
@@ -1453,10 +1458,8 @@ impl Editor {
             }
 
             let origin = pos2(left + line.indent, line.y + sizes.above);
-            text.galley(origin, Arc::clone(&line.galley), look.text);
-            if let Some(color) = look.selected_text {
-                self.paint_selected_text(&text, line, origin, left, sizes, color);
-            }
+            paint_text(&text, look, origin, &line.galley, look.text, false);
+            self.paint_selected_text(&text, look, line, origin, sizes, selection_color);
             if look.whitespace {
                 self.paint_whitespace(&text, look, sizes, line, left);
             }
@@ -1513,12 +1516,16 @@ impl Editor {
     fn paint_selected_text(
         &self,
         text: &Painter,
+        look: &Look,
         line: &Line,
         origin: Pos2,
-        left: f32,
         sizes: Sizes,
-        color: Color32,
+        background: Color32,
     ) {
+        let Some(color) = look.selected_text else {
+            return;
+        };
+        let left = origin.x - line.indent;
         let range = line.range();
         for selection in &self.selections {
             let selected = selection.range();
@@ -1529,8 +1536,10 @@ impl Editor {
                 pos2(left + line.x(selected.start), line.y),
                 pos2(left + line.x(selected.end), line.y + sizes.row),
             );
-            text.with_clip_rect(area.intersect(text.clip_rect()))
-                .galley_with_override_text_color(origin, Arc::clone(&line.galley), color);
+            let text = text.with_clip_rect(area.intersect(text.clip_rect()));
+            // Otherwise the edges of the text below would shine through.
+            text.rect_filled(area, 0.0, background);
+            paint_text(&text, look, origin, &line.galley, color, true);
         }
     }
 
@@ -1655,7 +1664,8 @@ impl Editor {
                     area.max.y - 1.0,
                     Stroke::new(1.0, look.text),
                 );
-                text.galley(rect.min + vec2(0.0, sizes.above), galley, look.text);
+                let origin = rect.min + vec2(0.0, sizes.above);
+                paint_text(&text, look, origin, &galley, look.text, false);
                 return primary;
             }
         }
@@ -1699,6 +1709,24 @@ fn remember_copy(ui: &Ui, text: &str, whole_line: bool) {
         }
     });
     ui.ctx().copy_text(text.to_owned());
+}
+
+/// Text in the font of the editor. With `replace`, all of it gets the color.
+fn paint_text(
+    painter: &Painter,
+    look: &Look,
+    origin: Pos2,
+    galley: &Arc<Galley>,
+    color: Color32,
+    replace: bool,
+) {
+    let mut shape = TextShape::new(origin, Arc::clone(galley), color);
+    shape.override_text_color = replace.then_some(color);
+    if look.is_thin {
+        // The same letters below make the edges stronger, but not wider.
+        painter.add(shape.clone().with_opacity_factor(THIN_FONT_BOOST));
+    }
+    painter.add(shape);
 }
 
 fn layout(painter: &Painter, look: &Look, shown: &Shown, row: &Row, spans: &[Span]) -> Arc<Galley> {
@@ -1836,13 +1864,10 @@ impl Gutter {
                 } else {
                     look.gutter_text
                 };
-                painter.text(
-                    pos2(left + right, line.y + sizes.above),
-                    Align2::RIGHT_TOP,
-                    line.line + 1,
-                    look.font.clone(),
-                    color,
-                );
+                let number = (line.line + 1).to_string();
+                let number = painter.layout_no_wrap(number, look.font.clone(), color);
+                let origin = pos2(left + right - number.size().x, line.y + sizes.above);
+                paint_text(painter, look, origin, &number, color, false);
             }
             // Arrows appear only near the mouse, except at folded blocks.
             let is_folded = editor.folds.is_folded(line.line);

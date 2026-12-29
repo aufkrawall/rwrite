@@ -212,8 +212,8 @@ impl App {
         } = start;
         let theme = Theme::new(&system, is_dark(&settings, &system), settings.scheme);
         let look = make_look(&settings, &memory, &theme, &system);
-        let smoothing = platform::text_smoothing();
-        theme.apply(context, &smoothing, &system);
+        let smoothing = system.smoothing;
+        theme.apply(context, &system);
         fonts::install(context, settings.font.as_ref(), smoothing.hinting);
         fonts::install_fallback(context, smoothing.hinting);
         crate::trace(format_args!("fonts installed"));
@@ -288,6 +288,7 @@ impl App {
                 text_scale: 1.0,
                 animations: false,
                 caret_blink: None,
+                smoothing: platform::TextSmoothing::default(),
             },
         };
         Self::new(context, start, Vec::new(), false)
@@ -1018,7 +1019,7 @@ impl App {
         set_language(&self.settings);
         self.restyle();
         if self.settings.font != old.font {
-            let hinting = platform::text_smoothing().hinting;
+            let hinting = self.system.smoothing.hinting;
             fonts::install(&self.context, self.settings.font.as_ref(), hinting);
         }
         if self.settings.compact != old.compact {
@@ -1058,8 +1059,7 @@ impl App {
         let dark = is_dark(&self.settings, &self.system);
         self.theme = Theme::new(&self.system, dark, self.settings.scheme);
         self.look = make_look(&self.settings, &self.memory, &self.theme, &self.system);
-        let smoothing = platform::text_smoothing();
-        self.theme.apply(&self.context, &smoothing, &self.system);
+        self.theme.apply(&self.context, &self.system);
         self.commands.push(window_colors(&self.theme));
     }
 
@@ -1442,6 +1442,7 @@ fn make_look(settings: &Settings, memory: &Memory, theme: &Theme, system: &Syste
     let colors = &theme.editor;
     Look {
         font: egui::FontId::monospace(font_size(settings, memory)),
+        is_thin: fonts::is_thin(settings.font.as_ref()),
         line_spacing: settings.line_spacing,
         wrap: settings.wrap,
         line_numbers: settings.line_numbers,
