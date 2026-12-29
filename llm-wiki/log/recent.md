@@ -4,6 +4,7 @@
 
 ## Open points
 
+- Moving the window was reported as sometimes laggy; the cause is not known. With own copies moved by another process, everything was even at 144 Hz: 0.5 ms per move, no missed refresh, the same with 20 busy processes, with the swap chain and with GDI, and while the refreshes of the monitor were counted. Not checked: a real drag with the mouse, where Windows runs its own message loop.
 - Screen readers get no text yet. egui can deliver the tree; the Windows shell would have to pass it on.
 - Linux: no spell checking, no packages, text scaling of the desktop is not read.
 - The update check needs the repository `aufkrawall/rwrite` with a release on GitHub. Until then it finds nothing.

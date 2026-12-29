@@ -19,6 +19,7 @@
 
 - **Dark theme:** the text is white and the syntax colors are brighter, so that they are easier to read.
 - **Tabs:** the selected one has the color of the text and an outline, and with several tabs also a line in the accent color. The others are darker than the area around them.
+- **Moving the window:** also by the free space of the menu bar, toolbar, tab bar and status bar.
 - **Line of the cursor:** its highlight goes across the whole window.
 - **Line numbers:** the empty column for bookmarks is gone. A bookmarked line has a colored number.
 - **Typing in very large files:** a change near the beginning no longer counts all lines behind it again.

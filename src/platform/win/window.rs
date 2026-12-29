@@ -37,7 +37,7 @@ use windows::{
                 KeyboardAndMouse::{
                     GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT,
                     TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_CONTROL, VK_F4, VK_F10,
-                    VK_LCONTROL, VK_MENU, VK_RMENU, VK_SHIFT,
+                    VK_LBUTTON, VK_LCONTROL, VK_MENU, VK_RMENU, VK_SHIFT,
                 },
             },
             Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP},
@@ -431,6 +431,31 @@ impl Window {
     pub fn hide(self) {
         // SAFETY: the window belongs to this thread.
         let _ = unsafe { ShowWindow(self.0, SW_HIDE) };
+    }
+
+    /// Lets Windows move the window as if the mouse had grabbed the title bar. Returns when the
+    /// button is released.
+    pub fn drag(self) {
+        if !is_down(VK_LBUTTON) {
+            return; // it was only a click
+        }
+        let mut pointer = POINT::default();
+        // SAFETY: `pointer` lives until the calls return.
+        let _ = unsafe { GetCursorPos(&mut pointer) };
+        let position = LPARAM((pointer.y as isize) << 16 | (pointer.x as isize & 0xFFFF));
+        let (x, y) = to_client(self.0, position);
+        // Windows keeps the release of the button to itself.
+        pointer_button(x, y, PointerButton::Primary, false);
+        // SAFETY: the window belongs to this thread, and the shell is not borrowed.
+        unsafe {
+            let _ = ReleaseCapture();
+            SendMessageW(
+                self.0,
+                WM_NCLBUTTONDOWN,
+                Some(WPARAM(HTCAPTION as usize)),
+                Some(position),
+            );
+        }
     }
 
     pub fn toggle_maximized(self) {

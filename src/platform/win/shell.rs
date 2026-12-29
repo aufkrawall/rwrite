@@ -577,6 +577,7 @@ fn execute(command: Command) {
             }
         }
         Command::SetTitleBarAreas(areas) => with_shell(|shell| shell.set_areas(areas)),
+        Command::DragWindow => window.drag(),
         Command::Minimize => window.minimize(),
         Command::ToggleMaximized => window.toggle_maximized(),
         Command::SetFullScreen(full) => {

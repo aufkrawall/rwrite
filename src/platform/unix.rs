@@ -576,6 +576,7 @@ impl Shell {
                 send(ViewportCommand::Decorations(!own));
             }
             Command::SetTitleBarAreas(areas) => self.areas = areas,
+            Command::DragWindow => send(ViewportCommand::StartDrag),
             Command::Minimize => send(ViewportCommand::Minimized(true)),
             Command::ToggleMaximized => send(ViewportCommand::Maximized(!self.maximized)),
             Command::SetFullScreen(full) => send(ViewportCommand::Fullscreen(full)),

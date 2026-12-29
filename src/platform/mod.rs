@@ -65,6 +65,8 @@ pub enum Command {
     SetOwnTitleBar(bool),
     /// Which parts of its own title bar act like one.
     SetTitleBarAreas(TitleBarAreas),
+    /// Moves the window with the mouse until its button is released.
+    DragWindow,
     Minimize,
     ToggleMaximized,
     SetFullScreen(bool),

@@ -1,8 +1,8 @@
 //! Menu bar, toolbar, tabs, title bar and status bar.
 
 use egui::{
-    Align2, CornerRadius, Id, PointerButton, Rangef, Rect, Sense, Stroke, StrokeKind, Ui, pos2,
-    vec2,
+    Align2, CornerRadius, Id, PointerButton, Rangef, Rect, Response, Sense, Stroke, StrokeKind, Ui,
+    pos2, vec2,
 };
 
 use super::{
@@ -86,9 +86,8 @@ impl App {
             }
         }
         self.bar_anchors = anchors;
-        // Keeps clicks between the names from doing something else.
         let id = ui.scope_id().with("menu bar");
-        ui.interact(rect, id, Sense::hover());
+        self.bar_background(ui, rect.with_min_x(x), id);
 
         let size = vec2(32.0, 28.0);
         let mut right = rect.max.x - 6.0;
@@ -113,9 +112,24 @@ impl App {
         }
     }
 
+    /// The free space of a bar moves the window. What is added later lies above it.
+    fn bar_background(&mut self, ui: &Ui, rect: Rect, id: Id) -> Response {
+        let response = ui.interact(rect, id, Sense::click());
+        let pressed = ui.input(|input| input.pointer.button_pressed(PointerButton::Primary));
+        if pressed
+            && response.is_pointer_button_down_on()
+            && !self.full_screen
+            && self.menu.is_none()
+            && self.dialog.is_none()
+        {
+            self.commands.push(Command::DragWindow);
+        }
+        response
+    }
+
     pub(super) fn toolbar(&mut self, ui: &mut Ui, rect: Rect) {
         let id = ui.scope_id().with("toolbar");
-        let background = ui.interact(rect, id, Sense::click());
+        let background = self.bar_background(ui, rect, id);
         let size = vec2(34.0, 32.0);
         let y = rect.min.y + 2.0;
         let mut x = rect.min.x + 6.0;
@@ -160,6 +174,8 @@ impl App {
     }
 
     pub(super) fn tab_bar(&mut self, ui: &mut Ui, rect: Rect) {
+        let id = ui.scope_id().with("tab bar");
+        self.bar_background(ui, rect, id);
         let _ = self.tabs_ui(ui, rect.with_min_x(rect.min.x + 6.0));
     }
 
@@ -467,6 +483,7 @@ impl App {
 
     pub(super) fn status_bar(&mut self, ui: &mut Ui, rect: Rect) {
         let id = ui.scope_id().with("status bar");
+        self.bar_background(ui, rect, id);
         let tab = self.tab();
         let editor = &tab.editor;
         let texts = text();

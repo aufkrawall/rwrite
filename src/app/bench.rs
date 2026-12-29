@@ -703,3 +703,51 @@ fn thin_fonts_are_not_pale() {
     }
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn free_space_in_the_bars_moves_the_window() {
+    use crate::ui::theme;
+    let settings = Settings {
+        always_show_tabs: true,
+        check_updates: false,
+        ..Settings::default()
+    };
+    let mut bench = Bench::new(settings);
+    let drags = |bench: &mut Bench, x: f32, y: f32| {
+        bench.commands.clear();
+        bench.click(x, y);
+        let is_drag = |command: &&Command| matches!(command, Command::DragWindow);
+        let count = bench.commands.iter().filter(is_drag).count();
+        assert!(count < 2);
+        count == 1
+    };
+    let menu = theme::MENU_BAR / 2.0;
+    let toolbar = theme::MENU_BAR + theme::TOOLBAR / 2.0;
+    let tabs = theme::MENU_BAR + theme::TOOLBAR + theme::TAB_BAR / 2.0;
+    let status = 600.0 - theme::STATUS_BAR / 2.0;
+    for (name, y) in [
+        ("menu", menu),
+        ("tool", toolbar),
+        ("tab", tabs),
+        ("status", status),
+    ] {
+        assert!(
+            drags(&mut bench, 600.0, y) || name == "status",
+            "{name} bar"
+        );
+    }
+    assert!(drags(&mut bench, 300.0, status), "status bar");
+    // Buttons, tabs and the text keep their clicks.
+    assert!(!drags(&mut bench, 23.0, toolbar), "button");
+    assert!(!drags(&mut bench, 60.0, tabs), "tab");
+    assert!(!drags(&mut bench, 40.0, status), "position");
+    bench.key(Key::Escape, Modifiers::NONE);
+    bench.app.dialog = None;
+    assert!(!drags(&mut bench, 400.0, 300.0), "text");
+    // The first click only closes a menu.
+    assert!(!drags(&mut bench, 20.0, menu), "name of a menu");
+    assert!(bench.app.menu.is_some());
+    assert!(!drags(&mut bench, 600.0, toolbar), "with an open menu");
+    assert!(bench.app.menu.is_none());
+    assert!(drags(&mut bench, 600.0, toolbar), "after the menu");
+}
