@@ -31,6 +31,10 @@ The program gets `Event`s from the shell and gives `Command`s back, which run af
 
 A window that was never painted is white, and Windows can show that for a moment. So the window stays cloaked until `UpdateWindow` has painted it (`Window::uncover`), and the shell must not be borrowed while the window is shown, or its paint messages are lost. The gap is too short to see it in every start: put a pause of 150 ms behind the end of the cloak and look at the screen. Before the fix, every start was white then.
 
+## Resizing the window
+
+Windows shows a larger window before there is a picture of that size. Three things together keep black and white edges away: the background color of the swap chain, filling new parts in `WM_ERASEBKGND`, and a window class without `CS_HREDRAW` and `CS_VREDRAW`. The last two look needless once the swap chain is there, but they are not: on 2026-12-30 a build that had only the background color then showed the edges again, and it was not smoother.
+
 ## Testing a real window
 
 Start a copy beside a `portable.txt`, always with `--new-window`, and talk only to windows of that process. Without it, the copy passes its files to the rWrite that the user has open and ends, and a search by window class finds the window of the user.
