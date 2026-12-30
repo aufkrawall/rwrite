@@ -728,6 +728,31 @@ mod tests {
     }
 
     #[test]
+    fn the_buttons_for_wildcards_and_regular_expressions_exclude_each_other() {
+        use crate::{text::search::Syntax, ui::icons::Icon};
+        let mut bench = bench();
+        bench.text("a.b axxb");
+        bench.run(Action::Find);
+        bench.text("a*b");
+        bench.frame(Vec::new());
+        assert_eq!(bench.app.find.shown(), []);
+        let mut seen = Vec::new();
+        for icon in [Icon::Wildcards, Icon::Regex, Icon::Regex] {
+            let id = egui::Id::unique("find bar").with(icon as u8);
+            let place = bench.context.read_response(id).expect("is shown").rect;
+            bench.click(place.center().x, place.center().y);
+            bench.frame(Vec::new());
+            seen.push((bench.app.find.syntax(), bench.app.find.shown().to_vec()));
+        }
+        let expected = [
+            (Syntax::Wildcards, vec![0..3, 4..8]),
+            (Syntax::Regex, vec![2..3, 7..8]),
+            (Syntax::Plain, vec![]),
+        ];
+        assert_eq!(seen, expected);
+    }
+
+    #[test]
     fn menus_with_the_keyboard() {
         let mut bench = bench();
         bench.app.event(crate::platform::Event::MenuKey);

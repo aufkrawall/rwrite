@@ -11,7 +11,7 @@ use crate::{
     i18n::{fill, text},
     text::{
         regex,
-        search::{Matches, Query, Searcher},
+        search::{Matches, Query, Searcher, Syntax},
     },
     ui::{
         icons::Icon,
@@ -64,6 +64,11 @@ impl FindBar {
 
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    #[cfg(test)]
+    pub fn syntax(&self) -> Syntax {
+        self.query.syntax
     }
 
     pub fn close(&mut self) {
@@ -129,16 +134,7 @@ impl App {
         match selected.filter(|text| !text.is_empty()) {
             Some(text) if !text.contains('\n') => {
                 // The selection is meant as it is.
-                find.query.text = if find.query.regex {
-                    text.chars()
-                        .flat_map(|c| {
-                            let escape = c.is_ascii_punctuation() && c != '_';
-                            escape.then_some('\\').into_iter().chain([c])
-                        })
-                        .collect()
-                } else {
-                    text
-                };
+                find.query.text = find.query.syntax.escape(&text);
             }
             // Several lines are probably the place to search in.
             _ if !selection.is_empty() && replacing => find.scope = Some(selection),
@@ -307,9 +303,9 @@ impl App {
         self.search();
 
         const BUTTON: f32 = 30.0;
-        // Previous, next, four switches and closing.
-        let buttons = 7.0 * (BUTTON + 2.0) + 24.0;
-        let width = (rect.width() - buttons - 20.0).clamp(120.0, 440.0);
+        // Previous, next, five switches and closing. All fit into the smallest window.
+        let buttons = 8.0 * (BUTTON + 2.0) + 24.0;
+        let width = (rect.width() - buttons - 20.0).clamp(100.0, 440.0);
         let mut x = rect.min.x + 10.0;
         let y = rect.min.y + 6.0;
         let field = Rect::from_min_size(pos2(x, y), vec2(width, BUTTON));
@@ -399,8 +395,14 @@ impl App {
         ) {
             self.find.query.whole_words ^= true;
         }
-        if button(ui, self, Icon::Regex, query.regex, true, texts.regex.into()) {
-            self.find.query.regex ^= true;
+        for (icon, syntax, tip) in [
+            (Icon::Wildcards, Syntax::Wildcards, texts.wildcards),
+            (Icon::Regex, Syntax::Regex, texts.regex),
+        ] {
+            let on = query.syntax == syntax;
+            if button(ui, self, icon, on, true, tip.into()) {
+                self.find.query.syntax = if on { Syntax::Plain } else { syntax };
+            }
         }
         let selection = self.tab().editor.primary().range();
         let has_scope = self.find.scope.is_some();

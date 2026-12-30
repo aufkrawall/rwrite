@@ -11,7 +11,7 @@ A small, fast text and code editor for Windows 11, in the spirit of KWrite: more
 - **Opens at once.** The window is there about 50 ms after the start, and usually within a quarter of a second when all processor cores are busy. Another start opens the file in the existing window and brings it to the front.
 - **Stays small.** One program file without installation requirements, about 13 MB of memory of its own.
 - **Edits code:** highlighting for 36 languages, folding, several cursors, block selection, comments, indentation, bookmarks, matching brackets, word completion with Ctrl+Space, `.editorconfig`.
-- **Finds and replaces** while you type, with regular expressions and only in the selection if you want.
+- **Finds and replaces** while you type, also parts of words and in any case. If you want, only whole words, only the same case, only in the selection, with the wildcards `*` and `?`, or with regular expressions.
 - **Knows your files:** UTF-8, UTF-16 and 12 older encodings, all line endings, files up to about 1 GB. It tells you before anything would get lost.
 - **Keeps your text.** Unsaved text survives a crash. Saving never leaves a half-written file. If another program has changed a file, rWrite notices.
 - **Looks like Windows 11** in dark and light mode, with your accent color, high contrast themes, text scaling and full use by keyboard.
@@ -34,6 +34,7 @@ rWrite is made for Windows 11 x64. There are no Linux packages yet, but it compi
 
 | Keys | |
 | --- | --- |
+| Ctrl+F, F3, Shift+F3 | Find, next match, previous match |
 | Ctrl+D, Ctrl+Shift+L | Add the next occurrence of the selection, or all of them |
 | Alt+drag, Ctrl+Alt+Up/Down | Select a block, or add cursors above and below |
 | Alt+Up/Down | Move lines |

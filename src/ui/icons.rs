@@ -42,6 +42,7 @@ pub enum Icon {
     Folder,
     MatchCase,
     WholeWord,
+    Wildcards,
     Regex,
     Selection,
     Minimize,
@@ -413,6 +414,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, size: f32, color: Color3
             g.letters((8.0, 6.3), "ab", 11.5);
             g.line(&[(1.5, 10.5), (1.5, 13.5), (14.5, 13.5), (14.5, 10.5)]);
         }
+        Icon::Wildcards => g.letters((8.0, 8.0), "*?", 13.0),
         Icon::Regex => {
             g.dot((3.5, 12.0), 1.4);
             for turn in 0..3 {

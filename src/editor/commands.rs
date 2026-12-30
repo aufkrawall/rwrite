@@ -8,7 +8,7 @@ use crate::{
     text::{
         buffer::Edit,
         document::{Kind, Selection},
-        search::{Query, Searcher},
+        search::{Query, Searcher, Syntax},
     },
 };
 
@@ -808,7 +808,7 @@ impl Editor {
             text: self.selected_text(),
             match_case: true,
             whole_words: selection.range() == word,
-            regex: false,
+            syntax: Syntax::Plain,
         };
         (!query.text.is_empty()).then(|| Searcher::new(&query).ok())?
     }

@@ -440,7 +440,7 @@ fn moved(edits: &[Edit], position: usize, behind: bool) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::search::Query;
+    use crate::text::search::{Query, Syntax};
 
     /// `|` is a cursor, and `[` and `]` are a selection. The primary one is the last.
     pub fn editor(text: &str) -> Editor {
@@ -531,7 +531,7 @@ mod tests {
     fn empty_matches_do_not_stop_the_search() {
         let searcher = Searcher::new(&Query {
             text: "^".into(),
-            regex: true,
+            syntax: Syntax::Regex,
             ..Query::default()
         })
         .expect("valid");

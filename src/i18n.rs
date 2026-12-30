@@ -68,6 +68,7 @@ texts! {
     replace_with: "Replace with" | "Ersetzen durch";
     match_case: "Match case" | "Groß-/Kleinschreibung beachten";
     whole_words: "Whole words" | "Nur ganze Wörter";
+    wildcards: "Wildcards: * for any text, ? for one character" | "Platzhalter: * für beliebigen Text, ? für ein Zeichen";
     regex: "Regular expression" | "Regulärer Ausdruck";
     in_selection: "Only in selection" | "Nur in der Auswahl";
     replace: "Replace" | "Ersetzen";
