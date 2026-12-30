@@ -108,10 +108,13 @@ const TYPES: &[&str] = &[
     "yml",
     "zig",
 ];
-/// Of these, the ones that Windows runs with a double click. The program is in "Open with" for
-/// them, but not among the default apps: as the default, it would only show their text.
+/// Of these, the ones that Windows runs with a double click. The program is not among the default
+/// apps for them: as the default, it would only show their text. Explorer has no "Open with" in
+/// their menus, only [`EDIT`].
 const RUN_BY_WINDOWS: [&str; 4] = ["bat", "cmd", "reg", "vbs"];
 const TYPE: &str = "rWrite.Text";
+/// The entry in the menus of Explorer.
+const EDIT: &str = "rWrite.Edit";
 
 const ERROR_SHARING_VIOLATION: u16 = 32;
 const ERROR_CANCELLED: u16 = 1223;
@@ -397,6 +400,39 @@ impl Places {
         }
     }
 
+    fn edit_key(&self, name: &str) -> String {
+        // Is there whatever the default app is.
+        let class = format!(r"Classes\SystemFileAssociations\.{name}");
+        self.key(&format!(r"{class}\shell\{EDIT}"))
+    }
+
+    fn has_edit_menu(&self) -> bool {
+        registry::string(self.root, &self.edit_key("txt"), "").is_some()
+    }
+
+    /// The entry "Edit with rWrite" in the menus of Explorer.
+    fn set_edit_menu(&self, wanted: bool) -> io::Result<()> {
+        let program = self.program().display().to_string();
+        for name in TYPES {
+            let key = self.edit_key(name);
+            if !wanted {
+                registry::remove_key(self.root, &key)?;
+                continue;
+            }
+            for (name, value) in [
+                ("", text().edit_with),
+                ("Icon", &format!("{program},0")),
+                // A double click must not do this for types without a default app.
+                ("NeverDefault", ""),
+            ] {
+                registry::set_string(self.root, &key, name, value)?;
+            }
+            let command = format!("\"{program}\" \"%1\"");
+            registry::set_string(self.root, &format!(r"{key}\command"), "", &command)?;
+        }
+        Ok(())
+    }
+
     fn set_desktop_shortcut(&self, wanted: bool) -> io::Result<()> {
         let path = self.desktop.join(SHORTCUT);
         if wanted {
@@ -418,6 +454,7 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
 struct Options {
     all_users: bool,
     open_with: bool,
+    edit_menu: bool,
     desktop: bool,
 }
 
@@ -428,6 +465,7 @@ impl Options {
         Self {
             all_users,
             open_with: !is_update || places.has_file_types(),
+            edit_menu: !is_update || places.has_edit_menu(),
             desktop: is_update && places.desktop.join(SHORTCUT).exists(),
         }
     }
@@ -458,7 +496,8 @@ fn install_files(setup: &mut SetupFile, places: &Places, options: Options) -> Re
     let size = contents.iter().map(Vec::len).sum();
     let register = || {
         places.register(size)?;
-        places.offer_types(options.open_with)
+        places.offer_types(options.open_with)?;
+        places.set_edit_menu(options.edit_menu)
     };
     register().during(Step::Register)?;
     let link = || {
@@ -484,6 +523,7 @@ fn remove(places: &Places) -> Result<(), Failure> {
     let _ = fs::remove_dir(&places.folder);
     let unregister = || {
         places.unregister_types()?;
+        places.set_edit_menu(false)?;
         let path = places.key(r"Microsoft\Windows\CurrentVersion\App Paths\rwrite.exe");
         registry::remove_key(places.root, &path)?;
         // Last, so that a failed attempt can be repeated.
@@ -546,6 +586,7 @@ struct Arguments {
     silent: bool,
     all_users: Option<bool>,
     open_with: Option<bool>,
+    edit_menu: Option<bool>,
     desktop: Option<bool>,
     delete_settings: bool,
     help: bool,
@@ -563,6 +604,8 @@ impl Arguments {
                 "--this-user" => result.all_users = Some(false),
                 "--open-with" => result.open_with = Some(true),
                 "--no-open-with" => result.open_with = Some(false),
+                "--edit-menu" => result.edit_menu = Some(true),
+                "--no-edit-menu" => result.edit_menu = Some(false),
                 "--desktop" => result.desktop = Some(true),
                 "--no-desktop" => result.desktop = Some(false),
                 "--delete-settings" => result.delete_settings = true,
@@ -574,15 +617,22 @@ impl Arguments {
     }
 }
 
+/// Where Windows offers the program, and whether it is to do that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    OpenWith(bool),
+    EditMenu(bool),
+}
+
 enum Task {
     Install(SetupFile, Options),
     Uninstall {
         all_users: bool,
     },
-    /// Only changes for which files the installed program is offered.
+    /// Only changes where Windows offers the installed program.
     FileTypes {
         all_users: bool,
-        wanted: bool,
+        change: Change,
     },
 }
 
@@ -601,8 +651,12 @@ impl Task {
             return match self {
                 Self::Install(setup, options) => install(setup, &places, *options),
                 Self::Uninstall { .. } => remove(&places),
-                Self::FileTypes { wanted, .. } => {
-                    places.offer_types(*wanted).during(Step::Register)?;
+                Self::FileTypes { change, .. } => {
+                    match *change {
+                        Change::OpenWith(wanted) => places.offer_types(wanted),
+                        Change::EditMenu(wanted) => places.set_edit_menu(wanted),
+                    }
+                    .during(Step::Register)?;
                     platform::file_types_changed();
                     Ok(())
                 }
@@ -622,13 +676,19 @@ impl Task {
                 "/S",
                 "--all-users",
                 ["--no-open-with", "--open-with"][usize::from(options.open_with)],
+                ["--no-edit-menu", "--edit-menu"][usize::from(options.edit_menu)],
                 ["--no-desktop", "--desktop"][usize::from(options.desktop)],
             ],
             Self::Uninstall { .. } => vec!["/S", "--uninstall", "--all-users"],
-            Self::FileTypes { wanted, .. } => vec![
+            Self::FileTypes { change, .. } => vec![
                 "--file-types",
                 "--all-users",
-                ["--no-open-with", "--open-with"][usize::from(*wanted)],
+                match change {
+                    Change::OpenWith(true) => "--open-with",
+                    Change::OpenWith(false) => "--no-open-with",
+                    Change::EditMenu(true) => "--edit-menu",
+                    Change::EditMenu(false) => "--no-edit-menu",
+                },
             ],
         }
     }
@@ -640,6 +700,7 @@ pub struct Installation {
     pub all_users: bool,
     /// Whether it is offered for text files.
     pub file_types: bool,
+    pub edit_menu: bool,
 }
 
 /// `None` for the portable program, which leaves no traces in the system.
@@ -652,14 +713,15 @@ pub fn installation() -> Option<Installation> {
         is_running.then(|| Installation {
             all_users,
             file_types: places.has_file_types(),
+            edit_menu: places.has_edit_menu(),
         })
     })
 }
 
-/// Offers the installed program for text files, or no longer. For all users, this asks for the
-/// rights of an administrator and waits. An error is a text for the user.
-pub fn offer_file_types(all_users: bool, wanted: bool) -> Result<(), String> {
-    match (Task::FileTypes { all_users, wanted }).run() {
+/// Changes where Windows offers the installed program. For all users, this asks for the rights of
+/// an administrator and waits. An error is a text for the user.
+pub fn change_file_types(all_users: bool, change: Change) -> Result<(), String> {
+    match (Task::FileTypes { all_users, change }).run() {
         Err(failure) if !failure.is_cancelled() => Err(failure.text()),
         _ => Ok(()),
     }
@@ -697,8 +759,12 @@ fn run_with(arguments: &[OsString], setup: Option<SetupFile>) -> Result<(), Fail
         .all_users
         .unwrap_or_else(|| !is_installed(false) && is_installed(true));
     if arguments.file_types {
-        let wanted = arguments.open_with.ok_or(wrong)?;
-        return Task::FileTypes { all_users, wanted }.run();
+        let change = match (arguments.open_with, arguments.edit_menu) {
+            (Some(wanted), None) => Change::OpenWith(wanted),
+            (None, Some(wanted)) => Change::EditMenu(wanted),
+            _ => return Err(wrong),
+        };
+        return Task::FileTypes { all_users, change }.run();
     }
     let mut task = match setup {
         Some(setup) if !arguments.uninstall => {
@@ -706,6 +772,7 @@ fn run_with(arguments: &[OsString], setup: Option<SetupFile>) -> Result<(), Fail
             let options = Options {
                 all_users,
                 open_with: arguments.open_with.unwrap_or(suggested.open_with),
+                edit_menu: arguments.edit_menu.unwrap_or(suggested.edit_menu),
                 desktop: arguments.desktop.unwrap_or(suggested.desktop),
             };
             Task::Install(setup, options)
@@ -775,6 +842,7 @@ mod tests {
     const EVERYTHING: Options = Options {
         all_users: false,
         open_with: true,
+        edit_menu: true,
         desktop: true,
     };
 
@@ -783,7 +851,7 @@ mod tests {
         let sandbox = Sandbox::new("cycle");
         let places = &sandbox.places;
         let first = Options::suggested(places, false);
-        assert!(first.open_with && !first.desktop);
+        assert!(first.open_with && first.edit_menu && !first.desktop);
         install(&mut sandbox.setup(b"old program"), places, EVERYTHING).expect("installed");
         assert_eq!(fs::read(places.program()).expect("exists"), b"old program");
         for name in DOCUMENTS {
@@ -809,7 +877,7 @@ mod tests {
         // The user has removed one shortcut. An update must not bring it back.
         fs::remove_file(places.desktop.join(SHORTCUT)).expect("exists");
         let update = Options::suggested(places, false);
-        assert!(update.open_with && !update.desktop);
+        assert!(update.open_with && update.edit_menu && !update.desktop);
         install(&mut sandbox.setup(b"new"), places, update).expect("updated");
         assert_eq!(fs::read(places.program()).expect("exists"), b"new");
         assert_eq!(registry::string(Root::User, &class, ""), None);
@@ -822,7 +890,7 @@ mod tests {
         assert!(!places.folder.exists());
         assert!(!places.start_menu.join(SHORTCUT).exists());
         assert_eq!(places.installed_version(), None);
-        assert!(!places.has_file_types());
+        assert!(!places.has_file_types() && !places.has_edit_menu());
         assert!(registry::bytes(Root::User, &shared, TYPE).is_none());
         assert!(registry::bytes(Root::User, &shared, "Other").is_some());
         remove(places).expect("nothing to remove is no error");
@@ -863,6 +931,33 @@ mod tests {
         assert!(!places.has_file_types());
         assert_eq!(offered("txt"), [false; 3]);
         assert_eq!(offered("bat"), [false; 3]);
+    }
+
+    #[test]
+    fn the_menu_of_explorer_has_an_entry_on_request() {
+        let sandbox = Sandbox::new("edit");
+        let places = &sandbox.places;
+        let key = places.edit_key("bat");
+        places.set_edit_menu(true).expect("registered");
+        assert!(places.has_edit_menu());
+        let value = |key: &str, name: &str| registry::string(Root::User, key, name);
+        assert_eq!(value(&key, "").as_deref(), Some(text().edit_with));
+        assert!(value(&key, "NeverDefault").is_some());
+        let command = format!("\"{}\" \"%1\"", places.program().display());
+        assert_eq!(value(&format!(r"{key}\command"), ""), Some(command));
+
+        // Other programs have their entries beside it.
+        let other = places.key(r"Classes\SystemFileAssociations\.bat\shell\other");
+        registry::set_string(Root::User, &other, "", "Other").expect("written");
+        let update = Options {
+            edit_menu: false,
+            ..EVERYTHING
+        };
+        install(&mut sandbox.setup(b"program"), places, update).expect("installed");
+        assert!(!places.has_edit_menu() && value(&key, "").is_none());
+        assert!(value(&other, "").is_some());
+        // An update does not bring it back.
+        assert!(!Options::suggested(places, false).edit_menu);
     }
 
     #[test]
@@ -961,11 +1056,16 @@ mod tests {
         assert!(found.silent && found.all_users == Some(true));
         assert_eq!((found.open_with, found.desktop), (Some(false), None));
         for wanted in [false, true] {
-            let all_users = true;
-            let task = Task::FileTypes { all_users, wanted };
-            let found = read(&task.arguments()).expect("valid");
-            assert!(found.file_types && found.all_users == Some(true));
-            assert_eq!(found.open_with, Some(wanted));
+            for (change, expected) in [
+                (Change::OpenWith(wanted), (Some(wanted), None)),
+                (Change::EditMenu(wanted), (None, Some(wanted))),
+            ] {
+                let all_users = true;
+                let task = Task::FileTypes { all_users, change };
+                let found = read(&task.arguments()).expect("valid");
+                assert!(found.file_types && found.all_users == Some(true));
+                assert_eq!((found.open_with, found.edit_menu), expected);
+            }
         }
         for step in Step::ALL {
             let failure = Failure { step, code: 1223 };

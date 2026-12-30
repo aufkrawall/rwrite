@@ -229,6 +229,7 @@ texts! {
     setup_for_all: "For all users" | "Für alle Benutzer";
     setup_for_all_hint: "Needs administrator rights" | "Benötigt Administratorrechte";
     setup_open_with: "Offer rWrite for text files in “Open with” and “Default apps”" | "rWrite bei Textdateien unter „Öffnen mit“ und „Standard-Apps“ anbieten";
+    setup_edit_menu: "“Edit with rWrite” in the context menu of Explorer" | "„Mit rWrite bearbeiten“ im Kontextmenü des Explorers";
     setup_desktop: "Shortcut on the desktop" | "Verknüpfung auf dem Desktop";
     setup_working: "Installing…" | "Wird installiert …";
     setup_done: "rWrite is installed." | "rWrite ist installiert.";
@@ -236,6 +237,10 @@ texts! {
     file_types: "Offer rWrite for text files" | "rWrite für Textdateien anbieten";
     file_types_hint: "In “Open with” and “Default apps” of Windows" | "In „Öffnen mit“ und „Standard-Apps“ von Windows";
     file_types_hint_all: "In “Open with” and “Default apps” of Windows, for all users. Needs administrator rights" | "In „Öffnen mit“ und „Standard-Apps“ von Windows, für alle Benutzer. Benötigt Administratorrechte";
+    edit_menu: "“Edit with rWrite” in Explorer" | "„Mit rWrite bearbeiten“ im Explorer";
+    edit_menu_hint: "In the context menu of text files, on Windows 11 under “Show more options”" | "Im Kontextmenü von Textdateien, bei Windows 11 unter „Weitere Optionen anzeigen“";
+    edit_menu_hint_all: "In the context menu of text files, on Windows 11 under “Show more options”. For all users, needs administrator rights" | "Im Kontextmenü von Textdateien, bei Windows 11 unter „Weitere Optionen anzeigen“. Für alle Benutzer, benötigt Administratorrechte";
+    edit_with: "Edit with rWrite" | "Mit rWrite bearbeiten";
     default_apps: "Default apps" | "Standard-Apps";
     default_apps_hint: "Which files open in rWrite with a double click is chosen in Windows" | "Welche Dateien ein Doppelklick in rWrite öffnet, wird in Windows ausgewählt";
     choose: "Choose" | "Auswählen";

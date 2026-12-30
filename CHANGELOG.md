@@ -14,6 +14,7 @@
 - **Look:** dark and light mode of Windows, high contrast, four color schemes, a classic and a compact layout, own toolbar buttons and shortcuts.
 - **Setup and portable zip:** installs for one user without administrator rights or for all users, updates and removes itself, also without a window.
 - **Linux:** compiles and runs on Wayland and X11. There are no packages yet.
+- **"Edit with rWrite" in Explorer:** an optional entry in the context menu of text files, also for batch files, which have no "Open with" there. It is chosen in the setup or in the settings.
 - **File types in the settings:** an installed rWrite can be offered for text files or not at any time, with a way to the default apps of Windows.
 - **Tabs:** a middle click on the free space of the tab bar reopens the last closed tab. New tabs open next to the current one or at the end, as chosen in the settings.
 
@@ -29,7 +30,7 @@
 ### Fixed
 
 - **Two equal entries in the menu "New" of Explorer:** when rWrite was the default for several types of files, all of them were called "Text document". Now Windows names them by their ending.
-- **Batch, registry and VBScript files:** rWrite is no longer listed as a possible default app for them, so that a double click cannot stop running them by mistake. It stays in "Open with".
+- **Batch, registry and VBScript files:** rWrite is no longer listed as a possible default app for them, so that a double click cannot stop running them by mistake.
 - **Typing while a file loads:** what was typed no longer disappears when the file is there.
 - **Changes of other programs:** rWrite also asks before overwriting when a restored text is older than the file, and when another program has created the file in the meantime, even while it is being saved.
 - **Recovery copies:** if they cannot be written, rWrite tries again and asks before closing. Copies of the last session are deleted only when there are new ones, and never because their list cannot be read or sessions were turned off.

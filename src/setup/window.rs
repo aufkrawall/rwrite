@@ -145,6 +145,7 @@ impl SetupWindow {
         }
         ui.add_space(12.0);
         widgets::checkbox(ui, &theme, &mut options.open_with, texts.setup_open_with);
+        widgets::checkbox(ui, &theme, &mut options.edit_menu, texts.setup_edit_menu);
         widgets::checkbox(ui, &theme, &mut options.desktop, texts.setup_desktop);
         ui.add_space(12.0);
         if let Some(places) = self.places() {

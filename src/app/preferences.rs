@@ -51,6 +51,7 @@ struct FileTypes {
 struct Installed {
     all_users: bool,
     offered: bool,
+    edit_menu: bool,
 }
 
 impl FileTypes {
@@ -59,6 +60,7 @@ impl FileTypes {
         let installed = crate::setup::installation().map(|found| Installed {
             all_users: found.all_users,
             offered: found.file_types,
+            edit_menu: found.edit_menu,
         });
         #[cfg(not(windows))]
         let installed = None;
@@ -67,6 +69,7 @@ impl FileTypes {
             Some(Installed {
                 all_users: false,
                 offered: true,
+                edit_menu: true,
             })
         } else {
             installed
@@ -625,34 +628,47 @@ impl Cards<'_> {
         self.dropdown(ui, texts.new_endings, "", entries);
     }
 
+    /// A switch for something that is not in the settings file. Returns what the user wants.
+    fn system_switch(&self, ui: &mut Ui, name: &str, hint: &str, mut on: bool) -> Option<bool> {
+        let place = self.card(ui, name, hint, 40.0);
+        let place = Rect::from_center_size(place.center(), vec2(40.0, 20.0));
+        let response = widgets::at(ui, place, name, |ui| {
+            widgets::switch(ui, &self.app.theme, &mut on)
+        });
+        response.changed().then_some(on)
+    }
+
     fn file_types(&mut self, ui: &mut Ui, page: &mut Page) {
         let types = page.file_types.get_or_insert_with(FileTypes::read);
         let Some(installed) = types.installed else {
             return;
         };
         let texts = text();
-        let name = texts.file_types;
-        let hint = match &types.problem {
-            Some(problem) => problem,
-            None if installed.all_users => texts.file_types_hint_all,
-            None => texts.file_types_hint,
+        let (file_types_hint, edit_menu_hint) = if installed.all_users {
+            (texts.file_types_hint_all, texts.edit_menu_hint_all)
+        } else {
+            (texts.file_types_hint, texts.edit_menu_hint)
         };
-        let place = self.card(ui, name, hint, 40.0);
-        let place = Rect::from_center_size(place.center(), vec2(40.0, 20.0));
-        let mut on = installed.offered;
-        let changed = widgets::at(ui, place, name, |ui| {
-            widgets::switch(ui, &self.app.theme, &mut on).changed()
-        });
+        let hint = types.problem.as_deref().unwrap_or(file_types_hint);
+        let offered = self.system_switch(ui, texts.file_types, hint, installed.offered);
+        let edit_menu =
+            self.system_switch(ui, texts.edit_menu, edit_menu_hint, installed.edit_menu);
         #[cfg(windows)]
-        if changed && !types.is_changing {
-            types.is_changing = true;
-            super::files::spawn(&self.app.jobs, &self.app.context, move |send| {
-                let result = crate::setup::offer_file_types(installed.all_users, on);
-                send(super::Job::FileTypes(result));
-            });
+        {
+            use crate::setup::{Change, change_file_types};
+            let change = offered.map(Change::OpenWith);
+            if let Some(change) = change.or(edit_menu.map(Change::EditMenu))
+                && !types.is_changing
+            {
+                types.is_changing = true;
+                super::files::spawn(&self.app.jobs, &self.app.context, move |send| {
+                    let result = change_file_types(installed.all_users, change);
+                    send(super::Job::FileTypes(result));
+                });
+            }
         }
         #[cfg(not(windows))]
-        let _ = changed;
+        let _ = (offered, edit_menu);
         if !installed.offered {
             return;
         }

@@ -160,7 +160,7 @@ impl Window {
         // Other starts of the program look for the window of the editor.
         let (name, size) = match kind {
             WindowKind::Editor => (CLASS, (960, 700)),
-            WindowKind::Setup => (w!("rWriteSetup"), (560, 440)),
+            WindowKind::Setup => (w!("rWriteSetup"), (560, 470)),
         };
         if own_title_bar {
             FRAME.set(Frame::Own);

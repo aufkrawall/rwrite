@@ -27,11 +27,12 @@ With `RWRITE_TRACE=<file>`, the program writes to that file how long each step o
 | `/S` | No window. The exit code is 0 on success |
 | `--this-user`, `--all-users` | For whom to install. Without it, an existing installation is updated where it is |
 | `--open-with`, `--no-open-with` | Offer rWrite in "Open with" and "Default apps" |
+| `--edit-menu`, `--no-edit-menu` | "Edit with rWrite" in the context menu of Explorer |
 | `--desktop`, `--no-desktop` | Shortcut on the desktop |
 
 An installed `rwrite.exe --uninstall /S` removes itself, and with `--delete-settings` also the settings and recovery files of this user. If it was installed for all users, add `--all-users`.
 
-`rwrite.exe --file-types` with `--open-with` or `--no-open-with` changes only that for an installed program.
+`rwrite.exe --file-types` with one of `--open-with`, `--no-open-with`, `--edit-menu` or `--no-edit-menu` changes only that for an installed program.
 
 ## Linux
 
