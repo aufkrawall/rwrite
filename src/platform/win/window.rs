@@ -18,9 +18,10 @@ use windows::{
                 DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
             },
             Gdi::{
-                BeginPaint, ClientToScreen, EndPaint, GetMonitorInfoW, HBRUSH, HMONITOR,
-                MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint,
-                MonitorFromRect, MonitorFromWindow, PAINTSTRUCT, ScreenToClient, UpdateWindow,
+                BeginPaint, ClientToScreen, DC_BRUSH, EndPaint, FillRect, GetMonitorInfoW,
+                GetStockObject, HBRUSH, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST,
+                MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint, MonitorFromRect,
+                MonitorFromWindow, PAINTSTRUCT, ScreenToClient, SetDCBrushColor, UpdateWindow,
             },
         },
         System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW},
@@ -117,6 +118,7 @@ thread_local! {
     static ALT_USED: Cell<bool> = const { Cell::new(false) };
     static HIGH_SURROGATE: Cell<u16> = const { Cell::new(0) };
     static TRACKING: Cell<bool> = const { Cell::new(false) };
+    static BACKGROUND: Cell<COLORREF> = const { Cell::new(COLORREF(0)) };
 }
 
 fn queue(message: Message) {
@@ -125,6 +127,15 @@ fn queue(message: Message) {
 
 pub fn take_messages() -> Vec<Message> {
     QUEUE.with_borrow_mut(std::mem::take)
+}
+
+/// The color of new parts of the window until they are painted.
+pub fn set_background(color: Color32) {
+    BACKGROUND.set(color_ref(color));
+}
+
+fn color_ref(color: Color32) -> COLORREF {
+    COLORREF(u32::from(color.r()) | u32::from(color.g()) << 8 | u32::from(color.b()) << 16)
 }
 
 /// The window of this process, once it exists.
@@ -173,7 +184,8 @@ impl Window {
             let icon = LoadIconW(Some(instance), PCWSTR(std::ptr::without_provenance(1)));
             let class = WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
-                style: CS_HREDRAW | CS_VREDRAW,
+                // Without CS_HREDRAW and CS_VREDRAW, the old picture stays during a resize until
+                // `WM_SIZE` paints the new one, and only the new parts are erased.
                 lpfnWndProc: Some(procedure),
                 hInstance: instance,
                 hIcon: icon.unwrap_or_default(),
@@ -366,15 +378,12 @@ impl Window {
     }
 
     pub fn set_colors(self, dark: bool, title_bar: Color32, text: Color32, border: Color32) {
-        let color = |c: Color32| {
-            COLORREF(u32::from(c.r()) | u32::from(c.g()) << 8 | u32::from(c.b()) << 16)
-        };
         self.set_attribute(DWMWA_USE_IMMERSIVE_DARK_MODE, BOOL::from(dark));
-        self.set_attribute(DWMWA_CAPTION_COLOR, color(title_bar));
-        self.set_attribute(DWMWA_TEXT_COLOR, color(text));
+        self.set_attribute(DWMWA_CAPTION_COLOR, color_ref(title_bar));
+        self.set_attribute(DWMWA_TEXT_COLOR, color_ref(text));
         // Fully transparent stands for the usual color.
         if border.a() != 0 {
-            self.set_attribute(DWMWA_BORDER_COLOR, color(border));
+            self.set_attribute(DWMWA_BORDER_COLOR, color_ref(border));
         }
     }
 
@@ -795,7 +804,19 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
             let _ = unsafe { EndPaint(window, &paint) };
             DONE
         }
-        WM_ERASEBKGND => LRESULT(1),
+        // Comes before `WM_SIZE`. Without it, new parts of the window are black or white at first.
+        WM_ERASEBKGND => {
+            let mut area = RECT::default();
+            // SAFETY: with this message, `w` is the device context to draw to. `area` outlives
+            // the calls, and the brush belongs to Windows.
+            unsafe {
+                let context = HDC(w.0 as *mut _);
+                let _ = GetClientRect(window, &mut area);
+                SetDCBrushColor(context, BACKGROUND.get());
+                FillRect(context, &area, HBRUSH(GetStockObject(DC_BRUSH).0));
+            }
+            LRESULT(1)
+        }
         WM_SIZE => {
             let minimized = w.0 as u32 == SIZE_MINIMIZED;
             queue(Message::Minimized(minimized));

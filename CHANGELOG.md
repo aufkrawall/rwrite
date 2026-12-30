@@ -6,6 +6,10 @@
 
 - **Wildcards when finding and replacing:** with the new button `*?` in the find bar, `*` stands for any text within a line and `?` for one character. Together with "Whole words", both stay within a word, so that `foo*` finds all words that begin with `foo`. `\*` and `\?` find the characters themselves.
 
+### Fixed
+
+- **Black or white edges while resizing:** when the window grows faster than it can be painted, the new area now has the background color of the theme.
+
 ## 0.1.0 - 2026-12-30
 
 ### New

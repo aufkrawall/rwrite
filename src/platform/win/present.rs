@@ -9,6 +9,7 @@
 
 use std::time::{Duration, Instant};
 
+use egui::Color32;
 use windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE, HMODULE, HWND, RECT, WAIT_OBJECT_0},
@@ -23,7 +24,7 @@ use windows::{
             Dxgi::{
                 Common::{DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC},
                 DXGI_MWA_NO_ALT_ENTER, DXGI_MWA_NO_WINDOW_CHANGES, DXGI_PRESENT,
-                DXGI_PRESENT_PARAMETERS, DXGI_SCALING_NONE, DXGI_SWAP_CHAIN_DESC1,
+                DXGI_PRESENT_PARAMETERS, DXGI_RGBA, DXGI_SCALING_NONE, DXGI_SWAP_CHAIN_DESC1,
                 DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
                 DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter,
                 IDXGIDevice, IDXGIFactory2, IDXGISwapChain1, IDXGISwapChain2,
@@ -44,6 +45,8 @@ pub struct Picture<'a> {
     pub pixels: &'a [u32],
     pub width: u32,
     pub height: u32,
+    /// What the window shows beside the picture while it is already larger.
+    pub background: Color32,
 }
 
 /// The swap chain is made at the first change after this time, when the start is over.
@@ -183,6 +186,7 @@ struct SwapChain {
     context: ID3D11DeviceContext,
     width: u32,
     height: u32,
+    background: Option<Color32>,
     /// What changed with the last picture. The buffer for the next one does not have it yet.
     /// `None` if there was no picture of this size.
     missing: Option<RECT>,
@@ -264,6 +268,7 @@ impl SwapChain {
                 context,
                 width,
                 height,
+                background: None,
                 missing: None,
             })
         }
@@ -284,6 +289,7 @@ impl SwapChain {
             Some(last) => (changed, union(changed, last)),
             None => (whole, whole),
         };
+        self.set_background(picture.background);
         self.wait();
         self.upload(picture, outdated)?;
         let parameters = DXGI_PRESENT_PARAMETERS {
@@ -297,6 +303,20 @@ impl SwapChain {
         self.waiting = self.waiting.saturating_add(1);
         self.missing = Some(changed);
         Ok(())
+    }
+
+    /// During a resize, Windows shows the larger window before there is a picture of that size.
+    /// Without this, the rest is black. It counts from the next picture on.
+    fn set_background(&mut self, color: Color32) {
+        if self.background == Some(color) {
+            return;
+        }
+        let [r, g, b, a] = color.to_array().map(|value| f32::from(value) / 255.0);
+        // SAFETY: a method of a live object. It has read the color when it returns.
+        if let Err(error) = unsafe { self.chain.SetBackgroundColor(&DXGI_RGBA { r, g, b, a }) } {
+            crate::trace(format_args!("no background of the swap chain: {error}"));
+        }
+        self.background = Some(color);
     }
 
     /// Until the last picture is on the screen, which frees the other buffer.
@@ -380,5 +400,67 @@ fn union(a: RECT, b: RECT) -> RECT {
         top: a.top.min(b.top),
         right: a.right.max(b.right),
         bottom: a.bottom.max(b.bottom),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::{
+        Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_POPUP,
+        },
+        core::w,
+    };
+
+    use super::*;
+
+    #[test]
+    fn a_window_that_grows_shows_the_background_and_not_black() {
+        // SAFETY: a window of a class of Windows, which stays hidden and ends with the test.
+        let window = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("STATIC"),
+                None,
+                WS_POPUP,
+                0,
+                0,
+                64,
+                64,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("a window");
+        let mut chain = SwapChain::new(window, 64, 64).expect("a swap chain");
+        let pixels = vec![0; 128 * 128];
+        for (size, background) in [
+            (64, Color32::from_rgb(255, 0, 51)),
+            (128, Color32::from_rgb(255, 0, 51)),
+            (128, Color32::WHITE),
+        ] {
+            let picture = Picture {
+                pixels: &pixels[..size as usize * size as usize],
+                width: size,
+                height: size,
+                background,
+            };
+            let changed = RECT {
+                left: 0,
+                top: 0,
+                right: 8,
+                bottom: 8,
+            };
+            chain.show(picture, changed).expect("shown");
+            // SAFETY: a method of a live object.
+            let color = unsafe { chain.chain.GetBackgroundColor() }.expect("a color");
+            let color = [color.r, color.g, color.b].map(|value| (value * 255.0).round() as u8);
+            assert_eq!(color, background.to_array()[..3]);
+        }
+        drop(chain);
+        // SAFETY: the window from above, which nothing uses any more.
+        unsafe { DestroyWindow(window) }.expect("destroyed");
     }
 }

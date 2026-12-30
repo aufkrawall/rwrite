@@ -217,6 +217,7 @@ pub fn repaint(context: HDC) {
                 pixels: &shell.pixels,
                 width,
                 height,
+                background: shell.program.background(),
             },
         );
     });
@@ -522,7 +523,9 @@ impl Shell {
                 pixels: &self.pixels,
                 width,
                 height,
+                background,
             };
+            window::set_background(background);
             if is_visible {
                 self.presenter.show(picture, &changed);
             }

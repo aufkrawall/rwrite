@@ -8,12 +8,12 @@
 | `dialogs.rs` | 13 | Dialogs for files and printing, and the printing itself |
 | `install.rs` | 3 | Folders and shortcuts for the setup |
 | `instance.rs` | 4 | Passes files to the running program and brings it to the front |
-| `present.rs` | 12 | Shows the finished picture: GDI first, then Direct3D 11 |
+| `present.rs` | 16 | Shows the finished picture: GDI first, then Direct3D 11 |
 | `registry.rs` | 4 | Reads and writes values |
 | `spelling.rs` | 7 | Windows' spell checking |
 | `system.rs` | 20 | Theme, monitors, fonts, starting programs, replacing files |
-| `window.rs` | 54 | Window class, messages, size, cursor, text input |
+| `window.rs` | 55 | Window class, messages, size, cursor, text input |
 
-121 in total on 2026-12-29. All of them call functions of Windows; none is there for speed. `keyboard.rs`, `shell.rs` and the whole Linux part have none.
+126 in total on 2026-12-30. All of them call functions of Windows; none is there for speed. `keyboard.rs`, `shell.rs` and the whole Linux part have none.
 
 Avoided on purpose: fonts are read by safe code instead of DirectWrite, the update check uses `curl.exe` from Windows instead of WinHTTP, and the setup deletes its running program through `cmd.exe`.
