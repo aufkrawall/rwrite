@@ -1,11 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-30
 
 ### New
 
 - **Wildcards when finding and replacing:** with the new button `*?` in the find bar, `*` stands for any text within a line and `?` for one character. Together with "Whole words", both stay within a word, so that `foo*` finds all words that begin with `foo`. `\*` and `\?` find the characters themselves.
-
 - **Preview of the text in the scroll bar:** a small picture of the whole file in its colors, as in Kate. It shows which part is visible and where matches of the search are, and a click or drag scrolls there. It can be switched off in the settings under "Text area", and narrow windows keep the usual scroll bar.
 
 ### Improved
