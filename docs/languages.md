@@ -24,7 +24,7 @@ indent after = :
 | `[Name]` | Begins a language. One file can have several |
 | `files` | Names or endings of files, separated by spaces |
 | `first line` | Programs in a first line like `#!/usr/bin/env example`, for files without an ending |
-| `comment` | What begins a comment until the end of the line. "Toggle comment" uses the first one |
+| `comment` | What begins a comment until the end of the line. "Toggle comment" adds the first one and removes all of them |
 | `block` | Begin and end of a longer comment. Add `nested` if such comments can contain each other |
 | `string` | Begin and end of a string. Optional: the character that escapes the next one, `multiline` if it can span lines, `char` for a single character |
 | `preprocessor` | What begins a line for the preprocessor |

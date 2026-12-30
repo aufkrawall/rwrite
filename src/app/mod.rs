@@ -1217,6 +1217,9 @@ impl App {
             Action::NextBookmark | Action::PreviousBookmark | Action::ClearBookmarks => {
                 editor.has_bookmarks()
             }
+            Action::ToggleComment => {
+                !editor.read_only && editor.language().is_some_and(|l| l.has_comments())
+            }
             Action::Cut
             | Action::Paste
             | Action::DuplicateLines
@@ -1226,7 +1229,6 @@ impl App {
             | Action::JoinLines
             | Action::Indent
             | Action::Outdent
-            | Action::ToggleComment
             | Action::SortLines
             | Action::SortLinesDescending
             | Action::RemoveDuplicateLines
@@ -1261,6 +1263,10 @@ impl App {
 
     fn run(&mut self, ui: &Ui, action: Action) {
         if !self.is_enabled(action) {
+            if action == Action::ToggleComment && !self.tab().editor.read_only {
+                // The keys give no other sign that this is not possible.
+                self.show_message(text().no_comments);
+            }
             return;
         }
         self.focus_editor = true;

@@ -92,6 +92,29 @@ impl Language {
         self.comments.first().map(String::as_str)
     }
 
+    pub fn has_comments(&self) -> bool {
+        !self.comments.is_empty() || !self.blocks.is_empty()
+    }
+
+    /// The length of the mark that comments out a line with this content.
+    pub fn commented_out(&self, content: &str) -> Option<usize> {
+        let is_mark = |(index, mark): (usize, &String)| {
+            let head = content.get(..mark.len())?;
+            let is_same = head == mark || self.ignore_case && head.eq_ignore_ascii_case(mark);
+            let next = content[mark.len()..].chars().next();
+            let is_free = if mark.ends_with(crate::text::regex::is_word) {
+                !next.is_some_and(crate::text::regex::is_word) // `remark` is no `rem`
+            } else if mark == "//" {
+                !matches!(next, Some('/' | '!')) // documentation, or a line of slashes
+            } else {
+                // `#include` in assembly and `#[Attribute]` in PHP are no comments.
+                index == 0 || 1 < mark.len() || next.is_none_or(char::is_whitespace)
+            };
+            (is_same && is_free).then_some(mark.len())
+        };
+        self.comments.iter().enumerate().find_map(is_mark)
+    }
+
     pub fn block_comment(&self) -> Option<(&str, &str)> {
         let block = self.blocks.first()?;
         Some((&block.open, &block.close))

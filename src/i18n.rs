@@ -74,6 +74,7 @@ texts! {
     replace: "Replace" | "Ersetzen";
     replace_all: "Replace all" | "Alle ersetzen";
     select_all_found: "Select all matches" | "Alle Treffer auswählen";
+    no_comments: "This type of file has no comments" | "Dieser Dateityp kennt keine Kommentare";
     no_results: "No results" | "Keine Treffer";
     of_results: "{} of {}" | "{} von {}";
     results: "{} results" | "{} Treffer";

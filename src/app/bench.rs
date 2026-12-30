@@ -753,6 +753,22 @@ mod tests {
     }
 
     #[test]
+    fn files_without_comments_say_so() {
+        let mut bench = bench();
+        bench.text("a");
+        assert!(!bench.app.is_enabled(Action::ToggleComment));
+        bench.run(Action::ToggleComment);
+        assert_eq!(bench.content(), "a");
+        let message = bench.app.message.as_ref().map(|(text, _)| text.as_str());
+        assert_eq!(message, Some(crate::i18n::text().no_comments));
+        let rust = crate::syntax::Languages::load(None).by_name("Rust");
+        bench.app.tab_mut().editor.set_language(rust);
+        assert!(bench.app.is_enabled(Action::ToggleComment));
+        bench.run(Action::ToggleComment);
+        assert_eq!(bench.content(), "// a");
+    }
+
+    #[test]
     fn menus_with_the_keyboard() {
         let mut bench = bench();
         bench.app.event(crate::platform::Event::MenuKey);

@@ -6,8 +6,17 @@
 
 - **Wildcards when finding and replacing:** with the new button `*?` in the find bar, `*` stands for any text within a line and `?` for one character. Together with "Whole words", both stay within a word, so that `foo*` finds all words that begin with `foo`. `\*` and `\?` find the characters themselves.
 
+### Improved
+
+- **"Toggle comment":** gray in the menu if the type of file has no comments, and with the keys, the status bar says so. It now works in Markdown, and on an empty line it begins a comment.
+
 ### Fixed
 
+- **Crash of "Toggle comment":** it happened with several lines that began with different kinds of spaces, for example in text from a website.
+- **Comments in CSS:** "Toggle comment" writes `/* */` in `.css` files, where `//` has no effect. SCSS, Less and Sass are now a language of their own and keep `//`.
+- **Comments in HTML and XML:** lines that already contain comments can be commented out and back without breaking them.
+- **Comments in batch files:** "Toggle comment" writes `rem` instead of `::`, which causes errors within parentheses. It removes both.
+- **Documentation comments:** "Toggle comment" no longer takes the first two characters away from `///` and `//!`.
 - **Black or white edges while resizing:** when the window grows faster than it can be painted, the new area now has the background color of the theme.
 
 ## 0.1.0 - 2026-12-30

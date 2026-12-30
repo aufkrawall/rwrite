@@ -651,27 +651,30 @@ impl Editor {
             }
             return;
         };
+        // Other white space can have several bytes, and then the column of one line could lie
+        // within a character of another.
+        let indent = |text: &str| text.len() - text.trim_start_matches([' ', '\t']).len();
         let mut edits = Vec::new();
         for block in self.selected_lines() {
+            let is_single = block.start() == block.end();
             let lines: Vec<(usize, String)> = block
                 .map(|line| (buffer.line_start(line), buffer.line(line).into_owned()))
-                .filter(|(_, text)| !text.trim().is_empty())
+                .filter(|(_, text)| is_single || !text.trim().is_empty())
                 .collect();
-            let is_comment = |text: &str| text.trim_start().starts_with(mark);
-            if lines.iter().all(|(_, text)| is_comment(text)) {
-                for (start, text) in &lines {
-                    let at = text.len() - text.trim_start().len();
-                    let mut end = at + mark.len();
+            let marks: Option<Vec<usize>> = lines
+                .iter()
+                .map(|(_, text)| language.commented_out(&text[indent(text)..]))
+                .collect();
+            if let Some(marks) = marks {
+                for ((start, text), length) in lines.iter().zip(marks) {
+                    let at = indent(text);
+                    let mut end = at + length;
                     end += usize::from(text[end..].starts_with(' '));
                     edits.push(Edit::new(start + at..start + end, ""));
                 }
             } else {
-                let indent = |text: &str| text.len() - text.trim_start().len();
-                let column = lines
-                    .iter()
-                    .map(|(_, text)| indent(text))
-                    .min()
-                    .unwrap_or(0);
+                let columns = lines.iter().map(|(_, text)| indent(text));
+                let column = columns.min().unwrap_or(0);
                 for (start, _) in &lines {
                     edits.push(Edit::new(
                         start + column..start + column,
@@ -685,6 +688,7 @@ impl Editor {
 
     fn toggle_block_comment(&mut self, open: &str, close: &str) {
         let buffer = self.buffer();
+        let hidden = hidden_marks(open, close);
         let mut edits = Vec::new();
         for lines in self.selected_lines() {
             let start = buffer.line_start(*lines.start());
@@ -696,16 +700,27 @@ impl Editor {
             }
             let from = start + text.len() - text.trim_start().len();
             let to = from + content.len();
-            if let Some(inside) = content
-                .strip_prefix(open)
-                .and_then(|rest| rest.strip_suffix(close))
-            {
+            // Not `<!-- a --> b <!-- c -->`, which only begins and ends like one comment.
+            let inside = content.strip_prefix(open).and_then(|rest| {
+                let inside = rest.strip_suffix(close)?;
+                (rest.find(close) == Some(inside.len())).then_some(inside)
+            });
+            if let Some(inside) = inside {
                 let before = open.len() + usize::from(inside.starts_with(' '));
                 let after = close.len() + usize::from(1 < inside.len() && inside.ends_with(' '));
                 edits.push(Edit::new(from..from + before, ""));
+                let back = hidden.iter().map(|(mark, other)| (other.as_str(), *mark));
+                replace_marks(
+                    &mut edits,
+                    from + open.len(),
+                    inside,
+                    &back.collect::<Vec<_>>(),
+                );
                 edits.push(Edit::new(to - after..to, ""));
             } else {
                 edits.push(Edit::new(from..from, format!("{open} ")));
+                let hide = hidden.iter().map(|(mark, other)| (*mark, other.as_str()));
+                replace_marks(&mut edits, from, content, &hide.collect::<Vec<_>>());
                 edits.push(Edit::new(to..to, format!(" {close}")));
             }
         }
@@ -1029,6 +1044,39 @@ fn join_neighbours(edits: Vec<Edit>) -> Vec<Edit> {
     result
 }
 
+/// Such comments cannot contain each other: the first end would end the outer one, too. So marks
+/// within a comment are written differently, and get their old form back with the outer comment.
+fn hidden_marks<'a>(open: &'a str, close: &'a str) -> Vec<(&'a str, String)> {
+    if open == "<!--" {
+        return vec![
+            (open, "&lt;!&ndash;".to_owned()),
+            (close, "&ndash;&gt;".to_owned()),
+        ];
+    }
+    let mut chars = close.chars();
+    match chars.next() {
+        // `*/` becomes `*\/`.
+        Some(first) if !chars.as_str().is_empty() => {
+            vec![(close, format!("{first}\\{}", chars.as_str()))]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Adds edits that replace the first of each pair in `text`, which begins at `start`.
+fn replace_marks(edits: &mut Vec<Edit>, start: usize, text: &str, pairs: &[(&str, &str)]) {
+    let mut at = 0;
+    while let Some(char) = text[at..].chars().next() {
+        match pairs.iter().find(|(old, _)| text[at..].starts_with(old)) {
+            Some((old, new)) => {
+                edits.push(Edit::new(start + at..start + at + old.len(), *new));
+                at += old.len();
+            }
+            None => at += char.len_utf8(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::{editor, state};
@@ -1183,12 +1231,56 @@ mod tests {
         check("  // a|", ToggleComment, "  a|");
         check("⟦  a\n\n    b⟧", ToggleComment, "⟦  // a\n\n  //   b⟧");
         check("//a|", ToggleComment, "a|");
-        let mut editor = editor("  <a>|");
-        editor.set_language(Languages::load(None).by_name("HTML"));
-        editor.run(ToggleComment);
-        assert_eq!(state(&editor), "  <!-- <a> -->|");
-        editor.run(ToggleComment);
-        assert_eq!(state(&editor), "  <a>|");
+        check("  |", ToggleComment, "  // |");
+        check("⟦a\n\nb⟧", ToggleComment, "⟦// a\n\n// b⟧");
+        // White space of several bytes.
+        check("⟦ a\n\u{3000}b⟧", ToggleComment, "⟦//  a\n// \u{3000}b⟧");
+        check("⟦ a\n\u{a0}b⟧", ToggleComment, "⟦//  a\n// \u{a0}b⟧");
+        // Documentation is not commented out.
+        check("/// a|", ToggleComment, "// /// a|");
+        check("// /// a|", ToggleComment, "/// a|");
+        check("//! a|", ToggleComment, "// //! a|");
+    }
+
+    #[test]
+    fn comments_of_other_languages() {
+        let languages = Languages::load(None);
+        for (language, before, after) in [
+            ("HTML", "  <a>|", "  <!-- <a> -->|"),
+            ("HTML", "⟦<p>\n</p>⟧", "⟦<!-- <p>\n</p> -->⟧"),
+            (
+                "HTML",
+                "<!-- a --> b <!-- c -->|",
+                "<!-- &lt;!&ndash; a &ndash;&gt; b &lt;!&ndash; c &ndash;&gt; -->|",
+            ),
+            (
+                "XML",
+                "<p><!-- a --></p>|",
+                "<!-- <p>&lt;!&ndash; a &ndash;&gt;</p> -->|",
+            ),
+            ("Markdown", "a|", "<!-- a -->|"),
+            ("CSS", "a: b;|", "/* a: b; */|"),
+            ("CSS", "/* a */ b: c;|", "/* /* a *\\/ b: c; */|"),
+            ("SCSS", "a: b;|", "// a: b;|"),
+            ("Batch", "  echo a|", "  rem echo a|"),
+            ("Batch", "remark|", "rem remark|"),
+            ("PHP", "#[A]|", "// #[A]|"),
+            ("Assembly", "#include|", "; #include|"),
+        ] {
+            let mut editor = editor(before);
+            editor.set_language(languages.by_name(language));
+            editor.run(Action::ToggleComment);
+            assert_eq!(state(&editor), after, "{language}");
+            editor.run(Action::ToggleComment);
+            assert_eq!(state(&editor), before, "{language}, back");
+        }
+        // What was commented out in other ways.
+        for before in [":: a|", "::a|", "REM a|", "rem a|"] {
+            let mut editor = editor(before);
+            editor.set_language(languages.by_name("Batch"));
+            editor.run(Action::ToggleComment);
+            assert_eq!(state(&editor), "a|", "{before}");
+        }
     }
 
     #[test]

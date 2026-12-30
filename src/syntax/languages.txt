@@ -210,7 +210,7 @@ constants = $true $false $null
 [Batch]
 files = *.bat *.cmd
 ignore case
-comment = :: rem
+comment = rem ::
 string = " "
 variables = %
 keywords = call cd chdir choice cls copy defined del dir do echo else endlocal equ erase errorlevel exist exit find findstr for geq goto gtr if in leq lss md mkdir move neq not nul path pause popd prompt pushd rd reg ren rename rmdir set setlocal shift start taskkill title type ver xcopy robocopy
@@ -238,7 +238,17 @@ kind = markup
 block = <!-- -->
 
 [CSS]
-files = *.css *.scss *.less *.sass
+files = *.css
+kind = css
+block = /* */
+string = " " \
+string = ' ' \
+word characters = -
+variables = $ --
+keywords = @media @import @font-face @keyframes @supports @charset @layer @container @mixin @include @extend @function @return @if @else @for @each @while @use @forward !important !default
+
+[SCSS]
+files = *.scss *.less *.sass
 kind = css
 comment = //
 block = /* */
@@ -287,6 +297,7 @@ constants = true false yes no on off
 [Markdown]
 files = *.md *.markdown *.mkd README CHANGELOG
 kind = markdown
+block = <!-- -->
 
 [Diff]
 files = *.diff *.patch *.rej
