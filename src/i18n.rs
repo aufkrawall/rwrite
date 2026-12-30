@@ -257,14 +257,27 @@ texts! {
     setup_folder: "Folder" | "Ordner";
 }
 
+#[cfg(not(test))]
 static IS_GERMAN: AtomicBool = AtomicBool::new(false);
 
+// Tests run at the same time on threads of one process, and some change the language.
+#[cfg(test)]
+thread_local! {
+    static IS_GERMAN: AtomicBool = const { AtomicBool::new(false) };
+}
+
 pub fn set_german(german: bool) {
+    #[cfg(not(test))]
     IS_GERMAN.store(german, Ordering::Relaxed);
+    #[cfg(test)]
+    IS_GERMAN.with(|is_german| is_german.store(german, Ordering::Relaxed));
 }
 
 pub fn is_german() -> bool {
-    IS_GERMAN.load(Ordering::Relaxed)
+    #[cfg(not(test))]
+    return IS_GERMAN.load(Ordering::Relaxed);
+    #[cfg(test)]
+    IS_GERMAN.with(|is_german| is_german.load(Ordering::Relaxed))
 }
 
 pub fn text() -> &'static Texts {
@@ -440,6 +453,13 @@ mod tests {
         assert_eq!(fill("nothing", &[&1]), "nothing");
         assert_eq!(fill("{}%", &[]), "%");
         assert_eq!(plain("Save &as…"), "Save as");
+    }
+
+    #[test]
+    fn the_language_of_one_test_does_not_reach_the_others() {
+        set_german(true);
+        let other = std::thread::spawn(is_german).join().expect("no panic");
+        assert!(is_german() && !other);
     }
 
     #[test]
