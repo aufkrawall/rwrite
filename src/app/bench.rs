@@ -285,6 +285,8 @@ fn pictures() {
         bench.run(Action::ToggleBookmark);
         bench.settle();
         bench.save(&folder, &format!("{name}-bars"));
+        bench.frame(vec![Event::PointerMoved(pos2(820.0, 300.0))]);
+        bench.save(&folder, &format!("{name}-preview"));
 
         let mut bench = start(Settings {
             compact: true,
@@ -996,6 +998,26 @@ fn minimap() {
     assert!(4900 < line(&bench), "{}", line(&bench));
     bench.click(left + 40.0, top + 1.0);
     assert_eq!(line(&bench), 0);
+
+    // Beside the mouse is the text of that place, but not while a button is pressed.
+    bench.frame(vec![Event::PointerMoved(pos2(300.0, 300.0))]);
+    let before = bench.pixels.clone();
+    let changed = |bench: &Bench| {
+        let differs = |y: &usize| {
+            let row = y * width..y * width + left as usize - 1;
+            bench.pixels[row.clone()] != before[row]
+        };
+        let rows: Vec<usize> = (0..bench.size.y as usize).filter(differs).collect();
+        rows.first().copied().zip(rows.last().copied())
+    };
+    let over = pos2(left + 40.0, (top + bottom) / 2.0);
+    bench.frame(vec![Event::PointerMoved(over)]);
+    let (first, last) = changed(&bench).expect("the preview is there");
+    assert!((first as f32) < over.y && over.y < last as f32);
+    assert!(top <= first as f32 && (last as f32) < bottom);
+    assert_eq!(line(&bench), 0, "nothing is scrolled");
+    bench.frame(vec![Event::PointerMoved(pos2(300.0, 300.0))]);
+    assert_eq!(changed(&bench), None, "it is gone again");
     assert_eq!(
         bench.app.tab().editor.primary().head,
         0,

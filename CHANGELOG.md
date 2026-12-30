@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Text beside the preview in the scroll bar:** while the mouse is over the small picture, a little window shows the text of that place in readable letters, without scrolling there.
+
 ## 0.2.0 - 2026-12-30
 
 ### New

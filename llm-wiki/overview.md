@@ -29,7 +29,7 @@ The program gets `Event`s from the shell and gives `Command`s back, which run af
 
 ## The preview in the scroll bar
 
-`src/editor/minimap.rs` draws the whole text into one texture. Rules that keep typing and starting fast: nothing in the frame that shows new text, afterwards at most about 3 ms per frame for the colors and 3 ms for the picture, and nothing at all once it is up to date. Long texts are sampled, one line per pixel. With word wrap, the number of rows per line is an estimate from its length, because the real layout of all lines is too slow. On 2026-12-30, before the first rule, a letter took 6 to 10 ms instead of 2.3 ms in the test bench.
+`src/editor/minimap.rs` draws the whole text into one texture. Rules that keep typing and starting fast: nothing in the frame that shows new text, afterwards at most about 3 ms per frame for the colors and 3 ms for the picture, and nothing at all once it is up to date. Long texts are sampled, one line per pixel. With word wrap, the number of rows per line is an estimate from its length, because the real layout of all lines is too slow. On 2026-12-30, before the first rule, a letter took 6 to 10 ms instead of 2.3 ms in the test bench. The text that appears beside it under the mouse (`Editor::paint_preview`) uses the rows of the editor and only draws them smaller.
 
 ## The look without the focus
 

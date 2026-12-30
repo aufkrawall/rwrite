@@ -21,7 +21,10 @@ use crate::{
     text::document::Selection,
     ui::{
         scroll::{SCROLL_BAR, ScrollBar, ScrollColors},
-        theme::THIN_FONT_BOOST,
+        theme::{
+            PREVIEW_HEIGHT, PREVIEW_ROWS, PREVIEW_SCALE, PREVIEW_WIDTH, RADIUS, THIN_FONT_BOOST,
+        },
+        widgets,
     },
 };
 
@@ -69,6 +72,8 @@ pub struct Look {
     pub on_accent: Color32,
     pub misspelled: Color32,
     pub scroll: ScrollColors,
+    /// Of what lies above the text.
+    pub shadow: egui::Shadow,
     pub styles: HashMap<Style, Color32>,
 }
 
@@ -611,7 +616,103 @@ impl Editor {
         );
         painter.extend(bars);
         output.caret = self.caret(ui, &painter, look, sizes, &lines, has_focus);
+        if let Some(progress) = self.view.minimap.hovered.take() {
+            self.paint_preview(ui, &painter, look, sizes, rect, progress);
+        }
         output
+    }
+
+    /// The text at a place in the small picture, beside it and in smaller letters.
+    fn paint_preview(
+        &mut self,
+        ui: &Ui,
+        painter: &Painter,
+        look: &Look,
+        sizes: Sizes,
+        rect: Rect,
+        progress: f32,
+    ) {
+        const MARGIN: f32 = 6.0;
+        let Some(pointer) = ui.input(|input| input.pointer.hover_pos()) else {
+            return;
+        };
+        let pixel = 1.0 / painter.pixels_per_point();
+        let snap = |value: f32| (value / pixel).round() * pixel;
+        let small = Look {
+            font: FontId::new(look.font.size * PREVIEW_SCALE, look.font.family.clone()),
+            ..look.clone()
+        };
+        let (letter, column) = painter.fonts_mut(|fonts| {
+            (
+                fonts.row_height(&small.font),
+                fonts.glyph_width(&small.font, ' '),
+            )
+        });
+        let height = snap(letter * look.line_spacing).max(pixel);
+        let fitting = (rect.height() * PREVIEW_HEIGHT - 2.0 * MARGIN) / height;
+        let count = PREVIEW_ROWS.min(fitting as usize);
+        if count == 0 {
+            return;
+        }
+
+        // The row under the mouse is in the middle, except at the start and the end.
+        let last = self.buffer().line_count() - 1;
+        let line = self.folds.line_at_index(progress as usize);
+        let line = self.folds.visible(line.min(last));
+        let inside = (progress.fract() * self.rows(painter, look, line).len() as f32) as usize;
+        let mut first = (line, inside);
+        for _ in 0..count / 2 {
+            match self.row_above(painter, look, first) {
+                Some(above) => first = above,
+                None => break,
+            }
+        }
+        let mut places = vec![first];
+        while places.len() < count {
+            match self.row_below(painter, look, places[places.len() - 1]) {
+                Some(below) => places.push(below),
+                None => break,
+            }
+        }
+        while places.len() < count {
+            match self.row_above(painter, look, places[0]) {
+                Some(above) => places.insert(0, above),
+                None => break,
+            }
+        }
+
+        let size = vec2(
+            sizes.text.width() * PREVIEW_WIDTH,
+            places.len() as f32 * height + 2.0 * MARGIN,
+        );
+        let highest = (rect.max.y - size.y - MARGIN).max(rect.min.y);
+        let y = (pointer.y - size.y / 2.0).clamp(rect.min.y, highest);
+        let min = pos2(snap(sizes.text.max.x - MARGIN - size.x), snap(y));
+        let area = Rect::from_min_size(min, size);
+        painter.add(look.shadow.as_shape(area, RADIUS));
+        widgets::outlined(
+            painter,
+            area,
+            RADIUS,
+            look.background,
+            look.scroll.view_line,
+        );
+        let text = painter.with_clip_rect(area.shrink(MARGIN).intersect(painter.clip_rect()));
+        for (index, (line, row)) in places.into_iter().enumerate() {
+            // The rows are those of the editor, so that the lines break at the same places.
+            let row = self.rows(painter, look, line)[row];
+            let buffer = self.document.buffer();
+            let start = buffer.line_start(line);
+            let content = buffer.slice(start + row.start..start + row.end);
+            let shown = Shown::new(&content, &row, self.options.tab_width);
+            let spans = self.highlighter.line(buffer, line);
+            let galley = layout(painter, &small, &shown, &row, &spans);
+            let origin = pos2(
+                area.min.x + MARGIN + shown.indent as f32 * column,
+                snap(area.min.y + MARGIN + index as f32 * height + (height - letter) / 2.0),
+            );
+            paint_text(&text, &small, origin, &galley, look.text, false);
+        }
     }
 
     /// Free columns behind the widest line, so that the cursor is not at the edge there.

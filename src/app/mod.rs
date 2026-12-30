@@ -1608,6 +1608,7 @@ fn make_look(settings: &Settings, memory: &Memory, theme: &Theme, system: &Syste
         on_accent: theme.on_accent,
         misspelled: theme.error,
         scroll: colors.scroll,
+        shadow: theme.shadow(),
         styles: colors.styles.clone(),
     }
 }

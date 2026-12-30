@@ -183,6 +183,8 @@ pub struct Minimap {
     colors: (Color32, HashMap<Style, Color32>),
     work: Option<Work>,
     texture: Option<TextureHandle>,
+    /// The visible line under the mouse, unless a button is pressed.
+    pub hovered: Option<f32>,
 }
 
 impl Minimap {
@@ -308,6 +310,14 @@ impl Minimap {
                 shapes,
             };
         }
+        self.hovered = ui
+            .input(|input| {
+                let pos = input.pointer.hover_pos();
+                pos.filter(|_| busy && !input.pointer.any_down())
+            })
+            .map(|pos| (pos.y - top).max(0.0) / step)
+            .filter(|row| *row < count as f32)
+            .map(|row| self.rows.to_line(row));
         let from = top + thumb.free * moved.unwrap_or(thumb.position);
         let area = Rect::from_x_y_ranges(
             track.min.x..=track.max.x,

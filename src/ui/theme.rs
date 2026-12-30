@@ -28,6 +28,12 @@ pub const MINIMAP: f32 = 84.0;
 pub const MINIMAP_MARGIN: f32 = 5.0;
 /// The height of a line in it, if there is room.
 pub const MINIMAP_LINE: f32 = 2.0;
+/// The text beside it, where the mouse is: its size compared with the editor, its rows, and how
+/// much of the text area it may cover.
+pub const PREVIEW_SCALE: f32 = 0.75;
+pub const PREVIEW_ROWS: usize = 15;
+pub const PREVIEW_WIDTH: f32 = 0.6;
+pub const PREVIEW_HEIGHT: f32 = 0.6;
 pub const RADIUS: f32 = 4.0;
 /// Of menus and dialogs.
 pub const RADIUS_LARGE: f32 = 8.0;
