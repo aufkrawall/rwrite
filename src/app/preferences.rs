@@ -536,6 +536,7 @@ impl Cards<'_> {
         self.switch(ui, texts.occurrences, "", |s| &mut s.highlight_occurrences);
         self.switch(ui, texts.fold_marks, "", |s| &mut s.fold_marks);
         self.switch(ui, texts.change_marks, "", |s| &mut s.change_marks);
+        self.switch(ui, texts.minimap, texts.minimap_hint, |s| &mut s.minimap);
         self.switch(ui, texts.past_end, "", |s| &mut s.scroll_past_end);
         self.switch(ui, texts.smooth, "", |s| &mut s.smooth_scrolling);
         self.number(

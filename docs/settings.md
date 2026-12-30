@@ -33,6 +33,7 @@ rWrite is portable when a file `portable.txt` is beside the program. On Linux, t
 | `highlight-occurrences` | on | Highlight other places with the selected word |
 | `folding-arrows` | on | Arrows for folding beside the line numbers |
 | `mark-changes` | on | Mark changed lines beside the line numbers |
+| `minimap` | on | A small picture of the whole text as the scroll bar. Narrow windows have the usual one |
 | `scroll-past-end` | off | Scroll until the last line is at the top |
 | `smooth-scrolling` | on |  |
 | `ruler` | 0 | A vertical line after this many characters. 0 is off |

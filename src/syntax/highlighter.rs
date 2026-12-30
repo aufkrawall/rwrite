@@ -110,26 +110,30 @@ impl Highlighter {
 
     /// Call [`Self::prepare`] before.
     pub fn line(&mut self, buffer: &Buffer, line: usize) -> Rc<[Span]> {
-        let Some(language) = &self.language else {
+        if self.language.is_none() {
             return Rc::default();
-        };
+        }
         if let Some(spans) = self.lines.get(&line) {
             return Rc::clone(spans);
         }
-        let known = line < self.valid;
-        let state = if known {
-            self.states[line]
-        } else {
-            State::default()
-        };
-        let mut spans = Vec::new();
-        run(language, buffer, line, state, &mut spans);
-        let spans: Rc<[Span]> = spans.into();
-        if known {
+        let spans: Rc<[Span]> = self.spans(buffer, line).into();
+        if line < self.valid {
             if MAX_CACHE < self.lines.len() {
                 self.lines.clear();
             }
             self.lines.insert(line, Rc::clone(&spans));
+        }
+        spans
+    }
+
+    /// The same without remembering it, for lines that are not on the screen. Without
+    /// [`Self::prepare`], it is a guess.
+    pub fn spans(&self, buffer: &Buffer, line: usize) -> Vec<Span> {
+        let mut spans = Vec::new();
+        if let Some(language) = &self.language {
+            let known = self.states[..self.valid].get(line);
+            let state = known.copied().unwrap_or_default();
+            run(language, buffer, line, state, &mut spans);
         }
         spans
     }

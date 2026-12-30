@@ -484,11 +484,6 @@ impl App {
     }
 
     fn paint_caption(&self, ui: &Ui, rect: Rect, icon: Icon, color: egui::Color32) {
-        let color = if self.focused {
-            color
-        } else {
-            color.gamma_multiply(0.5)
-        };
         icons::paint(ui.painter(), rect, icon, 14.0, color);
     }
 

@@ -23,6 +23,7 @@ pub struct Bench {
     painter: egui_software::Painter,
     pixels: Vec<u32>,
     pub commands: Vec<Command>,
+    focused: bool,
 }
 
 impl Bench {
@@ -42,6 +43,7 @@ impl Bench {
             painter: egui_software::Painter::new(),
             pixels: Vec::new(),
             commands: Vec::new(),
+            focused: true,
         };
         bench.frame(Vec::new());
         bench.frame(Vec::new());
@@ -55,7 +57,7 @@ impl Bench {
             max_texture_side: Some(8192),
             time: Some(self.time),
             events,
-            focused: true,
+            focused: self.focused,
             ..egui::RawInput::default()
         };
         if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
@@ -101,6 +103,13 @@ impl Bench {
             self.painter.free_texture(*id);
         }
         textures.clear();
+    }
+
+    pub fn focus(&mut self, focused: bool) {
+        self.focused = focused;
+        self.app.event(crate::platform::Event::Focused(focused));
+        self.frame(vec![Event::WindowFocused(focused)]);
+        self.settle();
     }
 
     pub fn key(&mut self, key: Key, modifiers: Modifiers) {
@@ -212,6 +221,9 @@ fn pictures() {
         };
         let mut bench = start(base(mode));
         bench.save(&folder, &format!("{name}-one-file"));
+        bench.focus(false);
+        bench.save(&folder, &format!("{name}-one-file-without-focus"));
+        bench.focus(true);
         bench.open(&other);
         bench.run(Action::New);
         bench.text("Some text that is not saved");
@@ -221,6 +233,9 @@ fn pictures() {
         bench.text("tab");
         bench.settle();
         bench.save(&folder, &format!("{name}-replace"));
+        bench.focus(false);
+        bench.save(&folder, &format!("{name}-replace-without-focus"));
+        bench.focus(true);
         bench.key(Key::Escape, Modifiers::NONE);
 
         bench.click(27.0, 16.0);
@@ -898,6 +913,7 @@ fn scroll_bars() {
     std::fs::write(&file, text).expect("temporary folder");
     let mut bench = Bench::new(Settings {
         wrap: false,
+        minimap: false,
         check_updates: false,
         ..Settings::default()
     });
@@ -945,6 +961,97 @@ fn scroll_bars() {
     bench.text("one line");
     bench.frame(Vec::new());
     assert!(!is_thumb(&bench, 20.0, low) && !is_thumb(&bench, right, top + 5.0));
+}
+
+/// The picture of the text shows where something is, and scrolls to it.
+#[test]
+fn minimap() {
+    let folder = std::env::temp_dir();
+    let file = folder.join(format!("rwrite-minimap-{}.txt", std::process::id()));
+    // Text only at the start and at the end of a text that is longer than the picture.
+    let text = format!("{0}{1}{0}", "MMMM MMMM\n".repeat(500), "\n".repeat(4000));
+    std::fs::write(&file, text).expect("temporary folder");
+    let mut bench = Bench::new(Settings {
+        check_updates: false,
+        ..Settings::default()
+    });
+    bench.open(&file);
+    let width = bench.size.x as usize;
+    let bottom = bench.size.y - crate::ui::theme::STATUS_BAR;
+    let left = bench.size.x - crate::ui::theme::MINIMAP;
+    let top = (crate::ui::theme::MENU_BAR + crate::ui::theme::TOOLBAR) + 5.0;
+    let at = |bench: &Bench, x: f32, part: f32| {
+        let y = top + (bottom - top) * part;
+        bench.pixels[y as usize * width + x as usize]
+    };
+    let empty = at(&bench, left + 8.0, 0.5);
+    assert_ne!(at(&bench, left + 8.0, 0.05), empty, "the start");
+    assert_ne!(at(&bench, left + 8.0, 0.95), empty, "the end");
+    assert_eq!(at(&bench, bench.size.x - 8.0, 0.95), empty, "short lines");
+
+    let line = |bench: &Bench| bench.app.tab().editor.view.top_line();
+    bench.click(left + 40.0, (top + bottom) / 2.0);
+    assert!((2300..2700).contains(&line(&bench)), "{}", line(&bench));
+    bench.click(left + 40.0, bottom - 2.0);
+    assert!(4900 < line(&bench), "{}", line(&bench));
+    bench.click(left + 40.0, top + 1.0);
+    assert_eq!(line(&bench), 0);
+    assert_eq!(
+        bench.app.tab().editor.primary().head,
+        0,
+        "no click in the text"
+    );
+
+    // It follows the text.
+    bench.run(Action::SelectAll);
+    bench.text("a");
+    bench.settle();
+    let is_ready = |bench: &Bench| bench.app.tab().editor.view.minimap_is_ready();
+    assert!(is_ready(&bench), "no work is left");
+    assert_eq!(at(&bench, left + 8.0, 0.95), at(&bench, left + 8.0, 0.5));
+    std::fs::remove_file(&file).expect("exists");
+}
+
+/// The window looks different while another one has the keyboard, and the same afterwards.
+#[test]
+fn the_window_shows_whether_it_has_the_focus() {
+    use crate::settings::Mode;
+    for mode in [Mode::Dark, Mode::Light] {
+        let mut bench = Bench::new(Settings {
+            mode,
+            check_updates: false,
+            ..Settings::default()
+        });
+        bench.text(&"some text\n".repeat(200));
+        bench.run(Action::SelectAll);
+        bench.settle();
+        let title = |bench: &Bench| {
+            bench
+                .commands
+                .iter()
+                .rev()
+                .find_map(|command| match command {
+                    Command::SetColors { text, .. } => Some(*text),
+                    _ => None,
+                })
+        };
+        let before = (bench.pixels.clone(), bench.app.theme.accent);
+        bench.focus(false);
+        let pale = title(&bench).expect("the title bar follows");
+        let differs = |x: std::ops::Range<usize>, y: std::ops::Range<usize>| {
+            y.flat_map(|y| x.clone().map(move |x| y * 900 + x))
+                .any(|at| bench.pixels[at] != before.0[at])
+        };
+        assert!(differs(0..300, 0..32), "menu");
+        assert!(differs(0..300, 32..72), "toolbar");
+        assert!(differs(60..200, 90..300), "selection");
+        assert!(differs(820..900, 90..570), "scroll bar");
+        assert!(differs(0..200, 576..600), "status bar");
+        bench.focus(true);
+        assert_ne!(title(&bench), Some(pale));
+        assert_eq!(bench.app.theme.accent, before.1);
+        assert!(bench.pixels == before.0, "the same as before");
+    }
 }
 
 /// Text is drawn at whole pixels vertically, so a letter cannot be sharp in one line and blurred

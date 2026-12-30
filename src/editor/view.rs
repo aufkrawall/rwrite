@@ -13,6 +13,7 @@ use egui::{
 use super::{
     Editor, folding,
     layout::{Row, Shown, break_line, columns},
+    minimap::{self, Minimap},
     words,
 };
 use crate::{
@@ -39,6 +40,8 @@ pub struct Look {
     pub highlight_occurrences: bool,
     pub fold_marks: bool,
     pub change_marks: bool,
+    /// The scroll bar is a small picture of the text.
+    pub minimap: bool,
     pub scroll_past_end: bool,
     pub smooth_scrolling: bool,
     /// A line at this column.
@@ -154,6 +157,7 @@ pub struct View {
     widest: f32,
     widest_key: RowKey,
     page: usize,
+    minimap: Minimap,
 }
 
 impl View {
@@ -180,6 +184,11 @@ impl View {
     /// Does not follow the cursor this time.
     pub fn stay(&mut self) {
         self.reveal = Reveal::No;
+    }
+
+    #[cfg(test)]
+    pub fn minimap_is_ready(&self) -> bool {
+        self.minimap.is_ready()
     }
 
     /// The first visible line, for restoring the session.
@@ -490,7 +499,8 @@ impl Editor {
         let gutter = Gutter::new(self, look, column);
         let mut text_rect = rect;
         text_rect.min.x = snap(rect.min.x + gutter.width);
-        text_rect.max.x = (rect.max.x - SCROLL_BAR).max(text_rect.min.x);
+        let bar = minimap::bar_width(look, rect.width()).unwrap_or(SCROLL_BAR);
+        text_rect.max.x = (rect.max.x - bar).max(text_rect.min.x);
         let row = snap(row_height * look.line_spacing).max(pixel);
         let mut sizes = Sizes {
             row,
@@ -990,7 +1000,37 @@ impl Editor {
         let last = self.progress(painter, look, sizes, end);
         let now = self.progress(painter, look, sizes, self.view.top);
         let corner = pos2(sizes.text.max.x, sizes.text.max.y);
-        if 0.0 < last {
+        let has_minimap = minimap::bar_width(look, rect.width()).is_some();
+        if has_minimap {
+            let track = rect.with_min_x(corner.x);
+            let source = minimap::Source {
+                buffer: self.document.buffer(),
+                version: self.document.version(),
+                folds: &self.folds,
+                highlighter: &mut self.highlighter,
+                tab_width: self.options.tab_width,
+            };
+            let key = &self.view.row_key;
+            let position = minimap::Position {
+                now,
+                last,
+                rows: sizes.text.height() / sizes.row,
+                wrap: key
+                    .width
+                    .map(|width| (width / key.column).max(8.0) as usize),
+            };
+            let id = ui.scope_id().with("minimap");
+            let scrolled = self
+                .view
+                .minimap
+                .show(ui, painter, id, track, look, source, &position, found);
+            busy |= scrolled.busy;
+            shapes.extend(scrolled.shapes);
+            if let Some(progress) = scrolled.moved {
+                self.view.rest = 0.0;
+                self.set_progress(painter, look, sizes, progress);
+            }
+        } else if 0.0 < last {
             let track = Rect::from_min_max(pos2(corner.x, rect.min.y), pos2(rect.max.x, corner.y));
             let visible = sizes.text.height() / sizes.row;
             let bar = ScrollBar {
@@ -1031,8 +1071,10 @@ impl Editor {
             if let Some(position) = scrolled.moved {
                 self.view.scroll_x = position * end;
             }
-            let rest = Rect::from_min_max(corner, rect.max);
-            shapes.push(egui::Shape::rect_filled(rest, 0.0, look.scroll.track));
+            if !has_minimap {
+                let rest = Rect::from_min_max(corner, rect.max);
+                shapes.push(egui::Shape::rect_filled(rest, 0.0, look.scroll.track));
+            }
         }
         busy
     }

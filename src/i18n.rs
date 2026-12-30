@@ -186,6 +186,8 @@ texts! {
     occurrences: "Highlight other occurrences of the selected word" | "Andere Vorkommen des ausgewählten Wortes hervorheben";
     fold_marks: "Arrows for folding" | "Pfeile zum Einklappen";
     change_marks: "Mark changed lines" | "Geänderte Zeilen markieren";
+    minimap: "Preview of the text in the scroll bar" | "Vorschau des Textes in der Bildlaufleiste";
+    minimap_hint: "Not in narrow windows" | "Nicht in schmalen Fenstern";
     past_end: "Scroll past the end" | "Über das Ende hinaus scrollen";
     smooth: "Smooth scrolling" | "Weiches Scrollen";
     ruler: "Line at column" | "Linie bei Spalte";

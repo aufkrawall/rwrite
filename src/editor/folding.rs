@@ -20,6 +20,8 @@ pub struct Folds {
     folds: Vec<Fold>,
     /// The hidden lines, without overlaps.
     hidden: Vec<Range<usize>>,
+    /// Changes whenever other lines are hidden.
+    version: u64,
 }
 
 /// Leading whitespace in columns, or `None` for an empty line.
@@ -63,6 +65,10 @@ pub fn starts_block(buffer: &Buffer, line: usize, tab_width: usize) -> bool {
 }
 
 impl Folds {
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
     pub fn is_folded(&self, line: usize) -> bool {
         self.folds.iter().any(|fold| fold.start == line)
     }
@@ -119,6 +125,7 @@ impl Folds {
         self.folds.sort_by_key(|fold| (fold.start, fold.end));
         self.folds.dedup();
         self.hidden.clear();
+        self.version += 1;
         for fold in &self.folds {
             let range = fold.start + 1..fold.end + 1;
             match self.hidden.last_mut() {
@@ -152,6 +159,7 @@ impl Folds {
     pub fn clear(&mut self) {
         self.folds.clear();
         self.hidden.clear();
+        self.version += 1;
     }
 
     /// Folds the outermost blocks and those in them.

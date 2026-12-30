@@ -1174,6 +1174,9 @@ impl App {
     fn restyle(&mut self) {
         let dark = is_dark(&self.settings, &self.system);
         self.theme = Theme::new(&self.system, dark, self.settings.scheme);
+        if !self.focused {
+            self.theme = self.theme.clone().without_focus();
+        }
         self.look = make_look(&self.settings, &self.memory, &self.theme, &self.system);
         self.theme.apply(&self.context, &self.system);
         self.commands.push(window_colors(&self.theme));
@@ -1501,7 +1504,7 @@ impl App {
         }
         // The match that was found last must be visible while the field has the keyboard.
         let colors = &self.theme.editor;
-        self.look.selection_inactive = if self.find.is_open() {
+        self.look.selection_inactive = if self.find.is_open() && self.focused {
             colors.selection
         } else {
             colors.selection_inactive
@@ -1580,6 +1583,7 @@ fn make_look(settings: &Settings, memory: &Memory, theme: &Theme, system: &Syste
         highlight_occurrences: settings.highlight_occurrences,
         fold_marks: settings.fold_marks,
         change_marks: settings.change_marks,
+        minimap: settings.minimap,
         scroll_past_end: settings.scroll_past_end,
         smooth_scrolling: settings.smooth_scrolling && system.animations,
         ruler: Some(settings.ruler).filter(|column| *column != 0),
@@ -1671,7 +1675,10 @@ impl Program for App {
             }
             Event::SaveCancelled => self.closing = None,
             Event::Focused(focused) => {
-                self.focused = focused;
+                if self.focused != focused {
+                    self.focused = focused;
+                    self.restyle();
+                }
                 if focused {
                     self.check_files();
                 }

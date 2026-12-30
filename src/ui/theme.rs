@@ -22,6 +22,12 @@ pub const TITLE_BAR: f32 = 40.0;
 pub const STATUS_BAR: f32 = 26.0;
 /// Of buttons and text fields.
 pub const CONTROL: f32 = 30.0;
+/// The scroll bar with a small picture of the text.
+pub const MINIMAP: f32 = 84.0;
+/// On both sides of the picture.
+pub const MINIMAP_MARGIN: f32 = 5.0;
+/// The height of a line in it, if there is room.
+pub const MINIMAP_LINE: f32 = 2.0;
 pub const RADIUS: f32 = 4.0;
 /// Of menus and dialogs.
 pub const RADIUS_LARGE: f32 = 8.0;
@@ -344,10 +350,35 @@ impl Theme {
                     track: mix(background, text, 0.2),
                     thumb: text,
                     active: selection,
+                    view: selection.gamma_multiply(0.35),
+                    view_line: text,
                 },
                 styles: HashMap::new(),
             },
         }
+    }
+
+    /// The same while another window has the keyboard: the text of the program is paler, and gray
+    /// replaces the accent color.
+    pub fn without_focus(mut self) -> Self {
+        self.editor.selection = self.editor.selection_inactive;
+        if self.high_contrast {
+            self.editor.scroll.view = Color32::TRANSPARENT;
+            self.editor.scroll.view_line = self.text_disabled;
+            return self;
+        }
+        let gray = mix(self.chrome, self.text, 0.6);
+        self.accent = gray;
+        self.accent_hover = mix(gray, self.chrome, 0.1);
+        self.on_accent = rgb(if self.dark { 0x000000 } else { 0xFFFFFF });
+        self.text = mix(self.chrome, self.text, 0.68);
+        self.text_secondary = mix(self.chrome, self.text_secondary, 0.85);
+        let scroll = &mut self.editor.scroll;
+        let text = self.editor.text;
+        scroll.thumb = mix(self.content, text, 0.5);
+        scroll.view = text.gamma_multiply(0.09);
+        scroll.view_line = text.gamma_multiply(0.3);
+        self
     }
 
     /// Everything that egui draws by itself, such as text fields and tooltips.
@@ -539,6 +570,8 @@ fn editor_colors(colors: &SchemeColors, dark: bool, accent: Color32) -> EditorCo
             track: mix(background, text, if dark { 0.09 } else { 0.06 }),
             thumb: mix(background, text, 0.62),
             active: mix(background, text, 0.85),
+            view: accent.gamma_multiply(0.18),
+            view_line: accent.gamma_multiply(0.75),
         },
         styles: [
             (Style::Comment, comment),
@@ -620,6 +653,7 @@ mod tests {
                 };
                 for scheme in Scheme::ALL {
                     let theme = Theme::new(&system, dark, scheme);
+                    let pale = theme.clone().without_focus();
                     let mut check = |what: String, a, b, least| {
                         let found = contrast(a, b);
                         if found < least {
@@ -629,6 +663,9 @@ mod tests {
                         }
                     };
                     let least = if scheme == Scheme::Soft { 3.0 } else { 4.0 };
+                    check("pale text".into(), pale.text, pale.chrome, 5.0);
+                    check("pale secondary".into(), pale.text_secondary, pale.tab, 3.5);
+                    check("pale accent".into(), pale.on_accent, pale.accent, 4.0);
                     let editor = &theme.editor;
                     for (style, color) in &editor.styles {
                         check(format!("{style:?}"), *color, theme.content, least);

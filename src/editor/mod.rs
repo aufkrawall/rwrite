@@ -4,6 +4,7 @@ mod commands;
 mod folding;
 mod layout;
 mod marks;
+mod minimap;
 mod view;
 mod words;
 

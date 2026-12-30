@@ -27,6 +27,14 @@ The program gets `Event`s from the shell and gives `Command`s back, which run af
 
 2026-12-29, release build, 16 threads, with `tools/measure.py`: window shown after 46 ms, with 16 busy processes after 52 ms. While a large build of another project was running too, it was 56 ms and about 250 ms (one start took 4.6 s while a disk search was also running). `main` to window took about 45 ms in all traced runs; the rest is Windows loading the process at normal priority, before `begin_fast_start` can raise it. Fewer or delayed DLL imports would be the next thing to try. Memory: 12.7 MB private memory, 42 MB working set. A 1 GB file shows its beginning at once, is complete after about 4 s and needs about its own size in memory. The program has 5.3 MB, of which 0.8 MB is own code; most of the rest is the text and drawing code of the fork.
 
+## The preview in the scroll bar
+
+`src/editor/minimap.rs` draws the whole text into one texture. Rules that keep typing and starting fast: nothing in the frame that shows new text, afterwards at most about 3 ms per frame for the colors and 3 ms for the picture, and nothing at all once it is up to date. Long texts are sampled, one line per pixel. With word wrap, the number of rows per line is an estimate from its length, because the real layout of all lines is too slow. On 2026-12-30, before the first rule, a letter took 6 to 10 ms instead of 2.3 ms in the test bench.
+
+## The look without the focus
+
+`Theme::without_focus` derives the pale colors, and `App::restyle` uses them for everything, so controls need no code of their own. The title bar of Windows does not get paler by itself, because the program sets the color of its text.
+
 ## Showing the window
 
 A window that was never painted is white, and Windows can show that for a moment. So the window stays cloaked until `UpdateWindow` has painted it (`Window::uncover`), and the shell must not be borrowed while the window is shown, or its paint messages are lost. The gap is too short to see it in every start: put a pause of 150 ms behind the end of the cloak and look at the screen. Before the fix, every start was white then.

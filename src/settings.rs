@@ -246,6 +246,8 @@ settings! {
     highlight_occurrences: bool = true, "highlight-occurrences";
     fold_marks: bool = true, "folding-arrows";
     change_marks: bool = true, "mark-changes";
+    /// A small picture of the text as the scroll bar.
+    minimap: bool = true, "minimap";
     scroll_past_end: bool = false, "scroll-past-end";
     smooth_scrolling: bool = true, "smooth-scrolling";
     /// A line at this column, or 0.
