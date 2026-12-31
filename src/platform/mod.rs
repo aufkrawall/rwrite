@@ -22,7 +22,8 @@ pub trait Program {
     fn event(&mut self, event: Event);
     fn frame(&mut self, ui: &mut egui::Ui);
     fn take_commands(&mut self) -> Vec<Command>;
-    /// The color of the window where nothing is drawn, for the first moment and resizing.
+    /// The color of the window where nothing is drawn, for the first moment and resizing. If it is
+    /// transparent, the window is, too.
     fn background(&self) -> egui::Color32;
 }
 
@@ -60,6 +61,8 @@ pub enum Command {
         title_bar: egui::Color32,
         text: egui::Color32,
         border: egui::Color32,
+        /// Windows' Mica shines through where the program draws nothing.
+        mica: bool,
     },
     /// Whether the program draws the title bar itself.
     SetOwnTitleBar(bool),
@@ -116,6 +119,8 @@ pub struct SystemTheme {
     pub dark: bool,
     pub high_contrast: Option<HighContrast>,
     pub accent: egui::Color32,
+    /// Windows can draw Mica, and the user has not turned off transparency.
+    pub mica: bool,
     /// Enlarged text in the accessibility settings.
     pub text_scale: f32,
     /// Whether the user wants animations.

@@ -97,6 +97,9 @@ impl Bench {
         let mut target =
             egui_software::Target::new(&mut self.pixels, width, height).expect("right size");
         let background = self.app.background();
+        if !background.is_opaque() {
+            target = target.with_format(egui_software::PixelFormat::Argb);
+        }
         self.painter
             .paint_shapes_damaged(&mut target, &context, output.shapes, background, true);
         for id in &textures.free {
@@ -1101,6 +1104,69 @@ fn the_window_shows_whether_it_has_the_focus() {
         assert_ne!(title(&bench), Some(pale));
         assert_eq!(bench.app.theme.accent, before.1);
         assert!(bench.pixels == before.0, "the same as before");
+    }
+}
+
+/// Mica is behind the bars at the top, and nothing shines through the rest of the window.
+#[test]
+fn only_the_bars_at_the_top_are_translucent() {
+    use crate::{settings::Mode, ui::theme};
+    for (scale, compact, always_show_tabs, mode) in [
+        (1.0, false, false, Mode::Dark),
+        (1.0, false, true, Mode::Light),
+        (1.25, false, true, Mode::Dark),
+        (1.35, true, false, Mode::Light),
+        (1.5, true, false, Mode::Dark),
+    ] {
+        let settings = Settings {
+            compact,
+            always_show_tabs,
+            mode,
+            check_updates: false,
+            ..Settings::default()
+        };
+        let mut bench = Bench::with_size(settings, Vec2::new(900.0, 600.0), scale);
+        assert!(bench.app.background().is_opaque(), "Windows has no Mica");
+        let system = crate::platform::SystemTheme {
+            mica: true,
+            ..bench.app.system
+        };
+        bench
+            .app
+            .event(crate::platform::Event::SystemThemeChanged(system));
+        bench.text("text");
+        bench.settle();
+        let height = if compact {
+            theme::TITLE_BAR
+        } else {
+            let tabs = if always_show_tabs {
+                theme::TAB_BAR
+            } else {
+                0.0
+            };
+            theme::MENU_BAR + toolbar_height(&bench) + tabs
+        };
+        let end = (height * scale) as usize * (900.0 * scale) as usize;
+        let check = |bench: &Bench, what: &str| {
+            let is_opaque = |pixel: &&u32| **pixel >> 24 == 0xFF;
+            let holes = bench.pixels[end..].iter().filter(|p| !is_opaque(p));
+            assert_eq!(holes.count(), 0, "{what} at {scale}, compact {compact}");
+            let clear = bench.pixels[..end].iter().filter(|pixel| **pixel == 0);
+            assert!(end / 3 < clear.count(), "{what} at {scale}");
+        };
+        check(&bench, "text");
+        bench.run(Action::Replace);
+        bench.settle();
+        check(&bench, "find bar");
+        bench.focus(false);
+        check(&bench, "without the focus");
+        bench.focus(true);
+        bench.run(Action::Settings);
+        bench.settle();
+        check(&bench, "settings");
+        bench.app.change_settings(|settings| settings.mica = false);
+        bench.settle();
+        assert!(bench.app.background().is_opaque(), "switched off");
     }
 }
 

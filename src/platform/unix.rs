@@ -120,6 +120,7 @@ pub fn theme() -> SystemTheme {
         dark,
         high_contrast: None,
         accent: accent.and_then(|a| accent_in(&a)).unwrap_or(default),
+        mica: false,
         text_scale: 1.0,
         animations: true,
         caret_blink: Some(Duration::from_millis(530)),

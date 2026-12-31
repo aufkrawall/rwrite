@@ -229,6 +229,8 @@ settings! {
     /// In percent of what the colors have.
     background_brightness: f32 = 100.0, "background-brightness";
     text_contrast: f32 = 100.0, "text-contrast";
+    /// The material of Windows 11 behind the bars at the top.
+    mica: bool = true, "mica";
     /// Tabs in the title bar.
     compact: bool = false, "compact";
     toolbar: bool = true, "toolbar";

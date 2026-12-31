@@ -35,6 +35,12 @@ The program gets `Event`s from the shell and gives `Command`s back, which run af
 
 `Theme::without_focus` derives the pale colors, and `App::restyle` uses them for everything, so controls need no code of their own. The title bar of Windows does not get paler by itself, because the program sets the color of its text.
 
+## Mica
+
+`Theme::with_mica` makes the bars at the top transparent, and `App::frame` gives everything below them a color from a whole pixel on. `Window::set_mica` asks Windows for the material. `DwmEnableBlurBehindWindow` with an empty region makes it respect the opacity of the pixels, also those of GDI, so Mica is there in the first picture; extending the frame into the window would show the buttons of Windows behind the own ones.
+
+Where Windows knows Mica, the swap chain always goes through DirectComposition, also while Mica is off. A version that used an ordinary swap chain then could not switch Mica on again: its last picture stayed behind the new one (2026-12-31). What GDI has drawn before stays below as well and is cleared once. `dcomp.dll` is loaded with the swap chain, after the start.
+
 ## Showing the window
 
 A window that was never painted is white, and Windows can show that for a moment. So the window stays cloaked until `UpdateWindow` has painted it (`Window::uncover`), and the shell must not be borrowed while the window is shown, or its paint messages are lost. The gap is too short to see it in every start: put a pause of 150 ms behind the end of the cloak and look at the screen. Before the fix, every start was white then.

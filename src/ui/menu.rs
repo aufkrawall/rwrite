@@ -764,6 +764,7 @@ mod tests {
                 dark: true,
                 high_contrast: None,
                 accent: egui::Color32::WHITE,
+                mica: false,
                 text_scale: 1.0,
                 animations: false,
                 caret_blink: None,

@@ -111,6 +111,8 @@ impl Scheme {
 pub struct Theme {
     pub dark: bool,
     pub high_contrast: bool,
+    /// Mica is the background of the bars at the top.
+    pub mica: bool,
     /// Title bar, menu, toolbar and status bar.
     pub chrome: Color32,
     /// Tabs that are not selected. The selected one has the color of the text area.
@@ -348,6 +350,7 @@ impl Theme {
             Self {
                 dark,
                 high_contrast: false,
+                mica: false,
                 chrome: rgb(0x202020),
                 tab: rgb(0x161616),
                 tab_line: rgb(0x454545),
@@ -382,6 +385,7 @@ impl Theme {
             Self {
                 dark,
                 high_contrast: false,
+                mica: false,
                 chrome: rgb(0xF3F3F3),
                 tab: rgb(0xE2E2E2),
                 tab_line: rgb(0xC4C4C4),
@@ -432,6 +436,7 @@ impl Theme {
         Self {
             dark: luminance(background) < 0.5,
             high_contrast: true,
+            mica: false,
             chrome: background,
             tab: background,
             tab_line: text,
@@ -482,6 +487,26 @@ impl Theme {
                 },
                 styles: HashMap::new(),
             },
+        }
+    }
+
+    /// The same with bars that show Mica.
+    pub fn with_mica(mut self) -> Self {
+        if !self.high_contrast {
+            self.mica = true;
+            // Shades instead of colors, so that the other tabs show it as well.
+            self.tab = if self.dark { black(25.0) } else { black(6.0) };
+            self.tab_line = if self.dark { white(16.0) } else { black(18.0) };
+        }
+        self
+    }
+
+    /// What the window has where nothing is drawn.
+    pub fn background(&self) -> Color32 {
+        if self.mica {
+            Color32::TRANSPARENT
+        } else {
+            self.chrome
         }
     }
 
@@ -741,6 +766,7 @@ mod tests {
             dark: true,
             high_contrast: None,
             accent: rgb(0x60CDFF),
+            mica: false,
             text_scale: 1.0,
             animations: true,
             caret_blink: None,
@@ -767,6 +793,7 @@ mod tests {
             dark,
             high_contrast: None,
             accent: rgb(if dark { 0x60CDFF } else { 0x005FB8 }),
+            mica: false,
             text_scale: 1.0,
             animations: true,
             caret_blink: None,
@@ -862,6 +889,7 @@ mod tests {
                     dark,
                     high_contrast: None,
                     accent: rgb(accent),
+                    mica: false,
                     text_scale: 1.0,
                     animations: true,
                     caret_blink: None,

@@ -7,7 +7,7 @@ use std::{
 };
 
 use egui::{Pos2, Rect, Vec2, epaint::Color32};
-use egui_software::{Painter, PixelRect, ShapeContext, Target};
+use egui_software::{Painter, PixelFormat, PixelRect, ShapeContext, Target};
 use windows::Win32::{
     Foundation::RECT,
     Graphics::Gdi::{HDC, HMONITOR},
@@ -64,6 +64,8 @@ struct Shell {
     size: (u32, u32),
     /// The picture has to be drawn in full, because there is none of this size.
     redraw: bool,
+    /// Of the pixels: with an opacity if the window may show Mica.
+    format: PixelFormat,
     /// The last picture was made while the window was hidden, so it does not have it.
     unseen: bool,
     /// The window should be shown in front of all others, once the shell is not borrowed any more.
@@ -127,15 +129,21 @@ pub fn run(
     let program = create(&context);
     crate::trace(format_args!("program created"));
     let maximized = options.placement.is_some_and(|p| p.maximized);
+    let has_opacity = system::knows_mica();
     let mut shell = Shell {
         window,
         context,
         program,
         painter: Painter::new(),
-        presenter: Presenter::new(window.0),
+        presenter: Presenter::new(window.0, has_opacity),
         pixels: Vec::new(),
         size: (0, 0),
         redraw: true,
+        format: if has_opacity {
+            PixelFormat::Argb
+        } else {
+            PixelFormat::Xrgb
+        },
         unseen: false,
         wants_front: false,
         scale: scale_of(window),
@@ -488,6 +496,7 @@ impl Shell {
                 self.pixels.shrink_to_fit();
             }
         }
+        let background: Color32 = self.program.background();
         let options = self.context.fonts(|fonts| *fonts.options());
         self.painter.set_text_options(&options);
         let options = self.context.tessellation_options(|options| *options);
@@ -497,8 +506,8 @@ impl Shell {
             font_tex_size: fonts.font_image_resolution(),
             prepared_discs: fonts.texture_atlas().prepared_discs(),
         });
-        if let Some(mut target) = Target::new(&mut self.pixels, width, height) {
-            let background: Color32 = self.program.background();
+        if let Some(target) = Target::new(&mut self.pixels, width, height) {
+            let mut target = target.with_format(self.format);
             let force = std::mem::take(&mut self.redraw);
             let damage = self.painter.paint_shapes_damaged(
                 &mut target,
@@ -584,9 +593,11 @@ fn execute(command: Command) {
             title_bar,
             text,
             border,
+            mica,
         } => {
             system::set_dark_dialogs(dark);
-            window.set_colors(dark, title_bar, text, border);
+            window.set_colors(dark, text, border);
+            window.set_mica(mica, title_bar);
         }
         Command::SetOwnTitleBar(own) => {
             window.set_own_title_bar(own);

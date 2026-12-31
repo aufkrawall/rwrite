@@ -158,12 +158,34 @@ pub fn theme_on(monitors: &[HMONITOR]) -> SystemTheme {
         dark,
         high_contrast: high_contrast(),
         accent,
+        mica: has_mica(),
         text_scale: scale.unwrap_or(100).clamp(100, 225) as f32 / 100.0,
         animations: parameter(SPI_GETCLIENTAREAANIMATION) != Some(0),
         caret_blink: (blink != 0 && blink != u32::MAX)
             .then(|| Duration::from_millis(u64::from(blink))),
         smoothing: common_smoothing(monitors.iter().map(|monitor| text_smoothing(*monitor))),
     }
+}
+
+/// Windows 11 has Mica for every program since version 22H2.
+pub fn knows_mica() -> bool {
+    const FIRST_BUILD: u32 = 22621;
+    let build = registry::string(
+        Root::Machine,
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+        "CurrentBuildNumber",
+    );
+    let build = build.and_then(|build| build.parse().ok());
+    build.is_some_and(|build: u32| FIRST_BUILD <= build)
+}
+
+/// Whether it would be more than a plain color.
+fn has_mica() -> bool {
+    // SAFETY: no preconditions.
+    let remote = unsafe { GetSystemMetrics(SM_REMOTESESSION) } != 0;
+    knows_mica()
+        && registry::number(Root::User, PERSONALIZE, "EnableTransparency") != Some(0)
+        && !remote
 }
 
 fn high_contrast() -> Option<HighContrast> {

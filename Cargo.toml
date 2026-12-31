@@ -14,12 +14,13 @@ egui = { version = "0.38.1", default-features = false }
 unicode-segmentation = "1"
 
 [target.'cfg(windows)'.dependencies]
-egui_software = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.14" }
+egui_software = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.15" }
 # Declarations of Windows functions, wrapped in src/platform/win/.
 windows = { version = "0.62", features = [
     "Win32_Globalization",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectComposition",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
@@ -52,7 +53,7 @@ eframe = { version = "0.38.1", default-features = false, features = ["clipboard"
 
 [dev-dependencies]
 # Draws the program without a window.
-egui_software = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.14" }
+egui_software = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.15" }
 
 [profile.release]
 opt-level = 3
@@ -84,9 +85,9 @@ missing_safety_doc = "deny"
 # Every egui crate in Cargo.lock must come from the fork, all from the same tag.
 # Patching only some of them puts two incompatible copies of egui in the build.
 [patch.crates-io]
-ecolor = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.14" }
-eframe = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.14" }
-egui = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.14" }
-egui-winit = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.14" }
-emath = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.14" }
-epaint = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.14" }
+ecolor = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.15" }
+eframe = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.15" }
+egui = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.15" }
+egui-winit = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.15" }
+emath = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.15" }
+epaint = { git = "https://github.com/aufkrawall/egui-clearcpu", tag = "0.38.1-clearcpu.15" }

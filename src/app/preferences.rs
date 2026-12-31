@@ -476,6 +476,9 @@ impl Cards<'_> {
                 |s, value| s.text_contrast = value.round(),
             );
         }
+        if cfg!(windows) {
+            self.switch(ui, texts.mica, texts.mica_hint, |s| &mut s.mica);
+        }
         let styles = [
             (false, texts.style_classic.to_owned()),
             (true, texts.style_compact.to_owned()),

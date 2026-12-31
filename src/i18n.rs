@@ -170,6 +170,8 @@ texts! {
     brightness_hint: "In percent, from 0 to 200. The text keeps its contrast" | "In Prozent, von 0 bis 200. Der Text behält seinen Kontrast";
     contrast: "Contrast of the text" | "Kontrast des Textes";
     contrast_hint: "In percent, from 50 to 200" | "In Prozent, von 50 bis 200";
+    mica: "Mica" | "Mica";
+    mica_hint: "The wallpaper shines through the bars at the top. Needs the transparency effects of Windows 11" | "Der Desktophintergrund scheint durch die oberen Leisten. Benötigt die Transparenzeffekte von Windows 11";
     window_style: "Window style" | "Fensterstil";
     window_style_hint: "Where tabs and buttons are" | "Wo Tabs und Schaltflächen sind";
     style_classic: "Classic: title bar, menu and toolbar" | "Klassisch: Titelleiste, Menü und Symbolleiste";

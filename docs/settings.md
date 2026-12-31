@@ -18,6 +18,7 @@ rWrite is portable when a file `portable.txt` is beside the program. On Linux, t
 | `colors` | standard | Colors of the text: `standard`, `soft`, `warm` or `clear` |
 | `background-brightness` | 100 | Brightness of the background of the text in percent, from 0 to 200. The text keeps its contrast, as far as black and white allow it |
 | `text-contrast` | 100 | Contrast of the text and its colors in percent, from 50 to 200 |
+| `mica` | on | The wallpaper shines through the bars at the top. Needs Windows 11 22H2 with transparency effects |
 | `compact` | off | Tabs in the title bar and no toolbar |
 | `toolbar` | on | Show the toolbar |
 | `toolbar-buttons` | see below | Names of actions, separated by spaces. A vertical bar makes a gap |

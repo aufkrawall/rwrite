@@ -14,14 +14,17 @@ use windows::{
         Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{
             Dwm::{
-                DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_CLOAK, DWMWA_TEXT_COLOR,
-                DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
+                DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DWMSBT_MAINWINDOW, DWMSBT_NONE,
+                DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_CLOAK, DWMWA_COLOR_DEFAULT,
+                DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                DWMWINDOWATTRIBUTE, DwmEnableBlurBehindWindow, DwmSetWindowAttribute,
             },
             Gdi::{
-                BeginPaint, ClientToScreen, DC_BRUSH, EndPaint, FillRect, GetMonitorInfoW,
-                GetStockObject, HBRUSH, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST,
-                MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint, MonitorFromRect,
-                MonitorFromWindow, PAINTSTRUCT, ScreenToClient, SetDCBrushColor, UpdateWindow,
+                BeginPaint, ClientToScreen, CreateRectRgn, DC_BRUSH, DeleteObject, EndPaint,
+                FillRect, GetMonitorInfoW, GetStockObject, HBRUSH, HDC, HMONITOR,
+                MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint,
+                MonitorFromRect, MonitorFromWindow, PAINTSTRUCT, ScreenToClient, SetDCBrushColor,
+                UpdateWindow,
             },
         },
         System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW},
@@ -377,14 +380,49 @@ impl Window {
         };
     }
 
-    pub fn set_colors(self, dark: bool, title_bar: Color32, text: Color32, border: Color32) {
+    pub fn set_colors(self, dark: bool, text: Color32, border: Color32) {
         self.set_attribute(DWMWA_USE_IMMERSIVE_DARK_MODE, BOOL::from(dark));
-        self.set_attribute(DWMWA_CAPTION_COLOR, color_ref(title_bar));
         self.set_attribute(DWMWA_TEXT_COLOR, color_ref(text));
         // Fully transparent stands for the usual color.
         if border.a() != 0 {
             self.set_attribute(DWMWA_BORDER_COLOR, color_ref(border));
         }
+    }
+
+    /// Lets Windows draw Mica behind the title bar and behind everything that is not opaque, or
+    /// gives the title bar a color.
+    pub fn set_mica(self, mica: bool, title_bar: Color32) {
+        thread_local!(static MICA: Cell<bool> = const { Cell::new(false) });
+        let color = if mica {
+            COLORREF(DWMWA_COLOR_DEFAULT)
+        } else {
+            color_ref(title_bar)
+        };
+        self.set_attribute(DWMWA_CAPTION_COLOR, color);
+        if MICA.replace(mica) == mica {
+            return;
+        }
+        let kind = if mica { DWMSBT_MAINWINDOW } else { DWMSBT_NONE };
+        self.set_attribute(DWMWA_SYSTEMBACKDROP_TYPE, kind);
+        // Without this, Windows ignores the opacity of the pixels. The region is empty, because
+        // nothing should be blurred. Extending the frame into the window would do the same, but
+        // then the buttons of Windows appear behind those of the own title bar.
+        // SAFETY: the region outlives the call, which copies it, and is deleted once.
+        let result = unsafe {
+            let region = CreateRectRgn(0, 0, -1, -1);
+            let result = DwmEnableBlurBehindWindow(
+                self.0,
+                &DWM_BLURBEHIND {
+                    dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
+                    fEnable: mica.into(),
+                    hRgnBlur: region,
+                    ..DWM_BLURBEHIND::default()
+                },
+            );
+            let _ = DeleteObject(region.into());
+            result
+        };
+        crate::trace(format_args!("mica: {mica}, {result:?}"));
     }
 
     /// Shows the window, which was painted before, in front of all others.

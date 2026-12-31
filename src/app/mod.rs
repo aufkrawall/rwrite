@@ -164,12 +164,22 @@ fn is_dark(settings: &Settings, system: &SystemTheme) -> bool {
     }
 }
 
+fn make_theme(settings: &Settings, system: &SystemTheme) -> Theme {
+    let theme = Theme::new(system, is_dark(settings, system), settings.text_colors());
+    if settings.mica && system.mica {
+        theme.with_mica()
+    } else {
+        theme
+    }
+}
+
 fn window_colors(theme: &Theme) -> Command {
     Command::SetColors {
         dark: theme.dark,
         title_bar: theme.chrome,
         text: theme.text,
         border: Color32::TRANSPARENT,
+        mica: theme.mica,
     }
 }
 
@@ -193,8 +203,7 @@ impl Start {
     }
 
     pub fn window_options(&self) -> platform::WindowOptions {
-        let dark = is_dark(&self.settings, &self.system);
-        let theme = Theme::new(&self.system, dark, self.settings.text_colors());
+        let theme = make_theme(&self.settings, &self.system);
         platform::WindowOptions {
             kind: platform::WindowKind::Editor,
             placement: self.memory.placement,
@@ -222,7 +231,7 @@ impl App {
             memory,
             system,
         } = start;
-        let theme = Theme::new(&system, is_dark(&settings, &system), settings.text_colors());
+        let theme = make_theme(&settings, &system);
         let look = make_look(&settings, &memory, &theme, &system);
         let smoothing = system.smoothing;
         theme.apply(context, &system);
@@ -298,6 +307,7 @@ impl App {
                 dark: true,
                 high_contrast: None,
                 accent: Color32::from_rgb(0x60, 0xCD, 0xFF),
+                mica: false,
                 text_scale: 1.0,
                 animations: false,
                 caret_blink: None,
@@ -1172,8 +1182,7 @@ impl App {
     }
 
     fn restyle(&mut self) {
-        let dark = is_dark(&self.settings, &self.system);
-        self.theme = Theme::new(&self.system, dark, self.settings.text_colors());
+        self.theme = make_theme(&self.settings, &self.system);
         if !self.focused {
             self.theme = self.theme.clone().without_focus();
         }
@@ -1697,14 +1706,30 @@ impl Program for App {
         self.show_dialog(ui);
 
         let mut rest = ui.max_rect();
-        ui.painter().rect_filled(rest, 0.0, self.theme.chrome);
+        let many_tabs = 1 < self.tabs.len() || self.settings.always_show_tabs;
+        let compact = self.settings.compact && !self.full_screen;
+        let toolbar = theme::ToolbarSize::new(self.settings.toolbar_size).height;
+        let mut colored = rest;
+        if self.theme.mica {
+            // Only what is below the bars has a color. It begins at a whole pixel, so that nothing
+            // shines through between two areas.
+            colored.min.y += if compact {
+                theme::TITLE_BAR
+            } else {
+                let toolbar = if self.settings.toolbar { toolbar } else { 0.0 };
+                let tabs = if many_tabs { theme::TAB_BAR } else { 0.0 };
+                theme::MENU_BAR + toolbar + tabs
+            };
+            let scale = ui.pixels_per_point();
+            colored.min.y = (colored.min.y * scale).floor() / scale;
+        }
+        ui.painter().rect_filled(colored, 0.0, self.theme.chrome);
         let mut take = |height: f32| {
             let part = rest.with_max_y(rest.min.y + height);
             rest.min.y += height;
             part
         };
-        let many_tabs = 1 < self.tabs.len() || self.settings.always_show_tabs;
-        if self.settings.compact && !self.full_screen {
+        if compact {
             let rect = take(theme::TITLE_BAR);
             self.title_bar(ui, rect);
             let rect = take(theme::MENU_BAR + 4.0);
@@ -1714,7 +1739,7 @@ impl Program for App {
             let rect = take(theme::MENU_BAR);
             self.menu_bar(ui, rect);
             if self.settings.toolbar {
-                let rect = take(theme::ToolbarSize::new(self.settings.toolbar_size).height);
+                let rect = take(toolbar);
                 self.toolbar(ui, rect);
             }
             if many_tabs {
@@ -1756,6 +1781,6 @@ impl Program for App {
     }
 
     fn background(&self) -> Color32 {
-        self.theme.chrome
+        self.theme.background()
     }
 }

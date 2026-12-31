@@ -42,6 +42,7 @@ fn colors(theme: &Theme) -> Command {
         title_bar: theme.chrome,
         text: theme.text,
         border: Color32::TRANSPARENT,
+        mica: false,
     }
 }
 
