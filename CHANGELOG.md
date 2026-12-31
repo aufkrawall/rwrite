@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New
+
+- **Size of the toolbar:** its symbols can have 50 to 200 % of their former size, in the settings under "Appearance". They are now larger by default, at 125 %.
+
 ### Improved
 
 - **Text size:** 12 points instead of 11, unless you have chosen another one.

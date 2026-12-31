@@ -172,6 +172,8 @@ texts! {
     style_compact: "Compact: tabs in the title bar" | "Kompakt: Tabs in der Titelleiste";
     show_toolbar: "Toolbar" | "Symbolleiste";
     show_toolbar_hint: "Right-click it to choose its buttons" | "Mit einem Rechtsklick darauf lassen sich ihre Schaltflächen wählen";
+    toolbar_size: "Size of the symbols in the toolbar" | "Größe der Symbole in der Symbolleiste";
+    toolbar_size_hint: "In percent, from 50 to 200" | "In Prozent, von 50 bis 200";
     show_status_bar: "Status bar" | "Statusleiste";
     always_show_tabs: "Show tabs for a single file" | "Tabs auch bei nur einer Datei anzeigen";
     ui_language: "Language" | "Sprache";

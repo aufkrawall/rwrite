@@ -7,7 +7,7 @@ use egui::{
 
 use super::{
     icons::{self, Icon},
-    theme::{CONTROL, FONT, FONT_SMALL, RADIUS, Theme},
+    theme::{CONTROL, FONT, FONT_SMALL, ICON, RADIUS, Theme},
 };
 
 pub fn body() -> FontId {
@@ -158,6 +158,20 @@ pub fn paint_icon_button(
     on: bool,
     enabled: bool,
 ) {
+    paint_icon_button_sized(ui, theme, rect, response, icon, ICON, on, enabled);
+}
+
+#[expect(clippy::too_many_arguments, reason = "all of them are about the look")]
+pub fn paint_icon_button_sized(
+    ui: &Ui,
+    theme: &Theme,
+    rect: Rect,
+    response: &Response,
+    icon: Icon,
+    size: f32,
+    on: bool,
+    enabled: bool,
+) {
     let painter = ui.painter();
     if enabled && response.is_pointer_button_down_on() {
         painter.rect_filled(rect, RADIUS, theme.pressed);
@@ -174,7 +188,7 @@ pub fn paint_icon_button(
     } else {
         theme.text_disabled
     };
-    icons::paint(painter, rect, icon, 16.0, color);
+    icons::paint(painter, rect, icon, size, color);
     focus_ring(ui, response, theme);
 }
 

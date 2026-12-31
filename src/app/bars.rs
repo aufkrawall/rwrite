@@ -17,7 +17,7 @@ use crate::{
     ui::{
         icons::{self, Icon},
         menu,
-        theme::{RADIUS, RADIUS_LARGE},
+        theme::{RADIUS, RADIUS_LARGE, ToolbarSize},
         widgets::{self, body, small, text_width},
     },
 };
@@ -130,28 +130,40 @@ impl App {
     pub(super) fn toolbar(&mut self, ui: &mut Ui, rect: Rect) {
         let id = ui.scope_id().with("toolbar");
         let background = self.bar_background(ui, rect, id);
-        let size = vec2(34.0, 32.0);
+        let sizes = ToolbarSize::new(self.settings.toolbar_size);
         let y = rect.min.y + 2.0;
         let mut x = rect.min.x + 6.0;
         let mut clicked = None;
         for (index, button) in self.settings.toolbar_buttons.iter().enumerate() {
             let Some(action) = *button else {
                 let line = Stroke::new(1.0, self.theme.divider);
-                let range = rect.min.y + 9.0..=rect.min.y + 27.0;
-                ui.painter().vline(x + 5.0, range, line);
-                x += 11.0;
+                let margin = sizes.button.y * 0.22;
+                let range = y + margin..=y + sizes.button.y - margin;
+                let middle = (sizes.gap / 2.0).floor();
+                ui.painter().vline(x + middle, range, line);
+                x += sizes.gap;
                 continue;
             };
-            let place = Rect::from_min_size(pos2(x, y), size);
+            let place = Rect::from_min_size(pos2(x, y), sizes.button);
             if rect.max.x < place.max.x {
                 break;
             }
-            x += size.x + 2.0;
+            x += sizes.button.x + 2.0;
             let icon = action_icon(action).unwrap_or(Icon::Text);
             let enabled = self.is_enabled(action) && self.page.is_none();
             let response = ui.interact(place, id.with(index), Sense::click());
             let is_on = self.is_on(action);
-            widgets::paint_icon_button(ui, &self.theme, place, &response, icon, is_on, enabled);
+            let size = sizes.icon;
+            widgets::paint_icon_button_sized(
+                ui,
+                &self.theme,
+                place,
+                &response,
+                icon,
+                size,
+                is_on,
+                enabled,
+            );
             if response.clicked() && enabled {
                 clicked = Some(action);
             }

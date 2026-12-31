@@ -4,9 +4,10 @@ use std::collections::HashMap;
 
 use egui::{
     Color32, Context, CornerRadius, FontFamily, FontId, Margin, Shadow, Stroke, Style as EguiStyle,
-    TextStyle, Visuals,
+    TextStyle, Vec2, Visuals,
     epaint::{FontColorTransferFunction, LcdFilter},
     style::ScrollStyle,
+    vec2,
 };
 
 use crate::{
@@ -16,12 +17,13 @@ use crate::{
 };
 
 pub const MENU_BAR: f32 = 32.0;
-pub const TOOLBAR: f32 = 40.0;
 pub const TAB_BAR: f32 = 36.0;
 pub const TITLE_BAR: f32 = 40.0;
 pub const STATUS_BAR: f32 = 26.0;
 /// Of buttons and text fields.
 pub const CONTROL: f32 = 30.0;
+/// Of the symbols in buttons.
+pub const ICON: f32 = 16.0;
 /// The scroll bar with a small picture of the text.
 pub const MINIMAP: f32 = 84.0;
 /// On both sides of the picture.
@@ -42,6 +44,31 @@ pub const FONT_SMALL: f32 = 12.0;
 /// How strongly hair-thin letters are drawn a second time. Compared with DirectWrite, they are then
 /// as strong as those of other fonts.
 pub const THIN_FONT_BOOST: f32 = 0.8;
+
+/// The sizes in the toolbar, which the user can choose.
+#[derive(Clone, Copy, Debug)]
+pub struct ToolbarSize {
+    pub icon: f32,
+    pub button: Vec2,
+    pub height: f32,
+    /// The space for a line between buttons.
+    pub gap: f32,
+}
+
+impl ToolbarSize {
+    pub fn new(percent: f32) -> Self {
+        let icon = (ICON * percent / 100.0).round();
+        // The space around the symbols grows slower than they do.
+        let space = (icon / 2.0 + 8.0).round();
+        let button = vec2(icon + space + 2.0, icon + space);
+        Self {
+            icon,
+            button,
+            height: button.y + 8.0,
+            gap: (icon / 2.0 + 3.0).round(),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scheme {

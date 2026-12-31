@@ -19,6 +19,7 @@ rWrite is portable when a file `portable.txt` is beside the program. On Linux, t
 | `compact` | off | Tabs in the title bar and no toolbar |
 | `toolbar` | on | Show the toolbar |
 | `toolbar-buttons` | see below | Names of actions, separated by spaces. A vertical bar makes a gap |
+| `toolbar-size` | 125 | Size of the symbols in the toolbar in percent, from 50 to 200 |
 | `status-bar` | on | Show the status bar |
 | `always-show-tabs` | off | Show the tabs also with only one file |
 | `new-tabs` | next | Where new tabs open: `next` to the current one, or at the `end` of the tab bar |

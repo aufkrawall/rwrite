@@ -468,6 +468,17 @@ impl Cards<'_> {
             self.switch(ui, texts.show_toolbar, texts.show_toolbar_hint, |s| {
                 &mut s.toolbar
             });
+            if self.app.settings.toolbar {
+                self.number(
+                    ui,
+                    texts.toolbar_size,
+                    texts.toolbar_size_hint,
+                    50.0..=200.0,
+                    25.0,
+                    |s| s.toolbar_size,
+                    |s, value| s.toolbar_size = value.round(),
+                );
+            }
             self.switch(ui, texts.always_show_tabs, "", |s| &mut s.always_show_tabs);
         }
         let places = [

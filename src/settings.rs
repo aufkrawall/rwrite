@@ -230,6 +230,8 @@ settings! {
     compact: bool = false, "compact";
     toolbar: bool = true, "toolbar";
     toolbar_buttons: Vec<Option<Action>> = default_toolbar(), "toolbar-buttons";
+    /// In percent.
+    toolbar_size: f32 = 125.0, "toolbar-size";
     status_bar: bool = true, "status-bar";
     always_show_tabs: bool = false, "always-show-tabs";
     new_tabs: NewTabs = NewTabs::Next, "new-tabs";
@@ -362,6 +364,7 @@ impl Settings {
             }
         }
         settings.font_size = settings.font_size.clamp(5.0, 72.0);
+        settings.toolbar_size = settings.toolbar_size.clamp(50.0, 200.0);
         settings.line_spacing = settings.line_spacing.clamp(0.8, 3.0);
         settings.tab_width = settings.tab_width.clamp(1, 16);
         settings.indent_width = settings.indent_width.clamp(1, 16);
@@ -501,6 +504,7 @@ mod tests {
                 },
             }),
             font_size: 12.5,
+            toolbar_size: 80.0,
             wrap: false,
             new_tabs: NewTabs::End,
             toolbar_buttons: vec![Some(Action::Save), None, Some(Action::Undo)],
@@ -516,11 +520,12 @@ mod tests {
 
     #[test]
     fn nonsense_is_ignored() {
-        let text = "word-wrap = maybe\nnothing\n# tab-width = 2\nfont-size = 1000\ntab-width = 0\n\
+        let text = "word-wrap = maybe\nnothing\n# tab-width = 2\nfont-size = 1000\ntoolbar-size = 7\ntab-width = 0\n\
                     toolbar-buttons = save nonsense | undo\n = \nline-spacing = NaN";
         let settings = Settings::parse(text);
         assert!(settings.wrap);
         assert_eq!(settings.font_size, 72.0);
+        assert_eq!(settings.toolbar_size, 50.0);
         assert_eq!(settings.tab_width, 1);
         assert_eq!(settings.line_spacing, 1.2);
         let buttons = [Some(Action::Save), None, Some(Action::Undo)];

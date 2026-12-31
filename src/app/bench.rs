@@ -858,7 +858,7 @@ mod tests {
         bench.run(Action::New);
         bench.text("2");
         let ids: Vec<u64> = bench.app.tabs.iter().map(|tab| tab.id).collect();
-        let (from, to) = (pos2(60.0, 92.0), pos2(210.0, 92.0));
+        let (from, to) = (pos2(60.0, 98.0), pos2(210.0, 98.0));
         let button = |pos, pressed| Event::PointerButton {
             pos,
             button: PointerButton::Primary,
@@ -902,6 +902,34 @@ mod tests {
             }
         }
     }
+}
+
+fn toolbar_height(bench: &Bench) -> f32 {
+    crate::ui::theme::ToolbarSize::new(bench.app.settings.toolbar_size).height
+}
+
+/// The buttons stay in their bar and can be clicked at every size.
+#[test]
+fn the_toolbar_has_the_chosen_size() {
+    let mut heights = Vec::new();
+    for toolbar_size in [50.0, 100.0, 125.0, 200.0] {
+        let mut bench = Bench::new(Settings {
+            toolbar_size,
+            check_updates: false,
+            ..Settings::default()
+        });
+        let height = toolbar_height(&bench);
+        heights.push(height);
+        // The first button makes a new tab, wherever it is hit.
+        for part in [0.1, 0.8] {
+            let count = bench.app.tabs.len();
+            let button = crate::ui::theme::ToolbarSize::new(toolbar_size).button;
+            bench.click(14.0, crate::ui::theme::MENU_BAR + 2.0 + button.y * part);
+            assert_eq!(bench.app.tabs.len(), count + 1, "size {toolbar_size}");
+        }
+    }
+    assert!(heights.is_sorted_by(|a, b| a < b), "{heights:?}");
+    assert_eq!(heights[1], 40.0, "100 % is the size of earlier versions");
 }
 
 /// Both scroll bars are visible at rest, work with the mouse, and leave the last line free.
@@ -981,7 +1009,7 @@ fn minimap() {
     let width = bench.size.x as usize;
     let bottom = bench.size.y - crate::ui::theme::STATUS_BAR;
     let left = bench.size.x - crate::ui::theme::MINIMAP;
-    let top = (crate::ui::theme::MENU_BAR + crate::ui::theme::TOOLBAR) + 5.0;
+    let top = crate::ui::theme::MENU_BAR + toolbar_height(&bench) + 5.0;
     let at = |bench: &Bench, x: f32, part: f32| {
         let y = top + (bottom - top) * part;
         bench.pixels[y as usize * width + x as usize]
@@ -1201,8 +1229,9 @@ fn free_space_in_the_bars_moves_the_window() {
         count == 1
     };
     let menu = theme::MENU_BAR / 2.0;
-    let toolbar = theme::MENU_BAR + theme::TOOLBAR / 2.0;
-    let tabs = theme::MENU_BAR + theme::TOOLBAR + theme::TAB_BAR / 2.0;
+    let height = toolbar_height(&bench);
+    let toolbar = theme::MENU_BAR + height / 2.0;
+    let tabs = theme::MENU_BAR + height + theme::TAB_BAR / 2.0;
     let status = 600.0 - theme::STATUS_BAR / 2.0;
     for (name, y) in [
         ("menu", menu),

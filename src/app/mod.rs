@@ -1714,7 +1714,7 @@ impl Program for App {
             let rect = take(theme::MENU_BAR);
             self.menu_bar(ui, rect);
             if self.settings.toolbar {
-                let rect = take(theme::TOOLBAR);
+                let rect = take(theme::ToolbarSize::new(self.settings.toolbar_size).height);
                 self.toolbar(ui, rect);
             }
             if many_tabs {
