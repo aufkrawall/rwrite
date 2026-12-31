@@ -236,7 +236,7 @@ settings! {
 
     font: Option<EditorFont> = None, "font";
     /// In printer's points.
-    font_size: f32 = 11.0, "font-size";
+    font_size: f32 = 12.0, "font-size";
     line_spacing: f32 = 1.2, "line-spacing";
     wrap: bool = true, "word-wrap";
     line_numbers: bool = true, "line-numbers";

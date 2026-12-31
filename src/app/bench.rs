@@ -1076,6 +1076,25 @@ fn the_window_shows_whether_it_has_the_focus() {
     }
 }
 
+/// Also a tab that is alone.
+#[test]
+fn the_selected_tab_has_a_line_in_the_accent_color() {
+    for compact in [false, true] {
+        let mut bench = Bench::new(Settings {
+            always_show_tabs: true,
+            compact,
+            check_updates: false,
+            ..Settings::default()
+        });
+        bench.settle();
+        let accent = bench.app.theme.accent;
+        let accent = egui_software::pack_rgb(accent.r(), accent.g(), accent.b());
+        let bars = &bench.pixels[..120 * 900];
+        let count = bars.iter().filter(|pixel| **pixel == accent).count();
+        assert!(100 < count, "compact: {compact}, {count} pixels");
+    }
+}
+
 /// Text is drawn at whole pixels vertically, so a letter cannot be sharp in one line and blurred
 /// in the next, whatever the size of the font and the scale of the display.
 #[test]

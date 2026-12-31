@@ -259,11 +259,9 @@ impl App {
                 inner.min.y += pixel;
                 painter.rect_filled(inner, round, self.theme.content);
                 selected = visible.x_range();
-                if 1 < self.tabs.len() {
-                    let ends = place.shrink2(vec2(RADIUS_LARGE + 2.0, 0.0));
-                    let line = ends.with_max_y(place.min.y + 2.0);
-                    painter.rect_filled(line, 1.0, self.theme.accent);
-                }
+                let ends = place.shrink2(vec2(RADIUS_LARGE + 2.0, 0.0));
+                let line = ends.with_max_y(place.min.y + 2.0);
+                painter.rect_filled(line, 1.0, self.theme.accent);
             } else {
                 // A small gap keeps the tabs apart.
                 let inner = place.shrink2(vec2(1.0, 0.0));

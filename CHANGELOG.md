@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Improved
+
+- **Text size:** 12 points instead of 11, unless you have chosen another one.
+- **Line on the selected tab:** also there while only one tab is open.
+
 ## 0.2.1 - 2026-12-30
 
 ### New
