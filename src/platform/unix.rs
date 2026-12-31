@@ -621,6 +621,14 @@ impl Shell {
                 });
             }
             Command::Paste => send(ViewportCommand::RequestPaste),
+            Command::ReadFormatted => self.later(context, || {
+                let html = ask_text("wl-paste", &["--no-newline", "--type", "text/html"]);
+                let html = html.or_else(|| {
+                    let arguments = ["-selection", "clipboard", "-t", "text/html", "-o"];
+                    ask_text("xclip", &arguments)
+                });
+                Some(Event::Formatted(html))
+            }),
             Command::ShowInFolder(path) => show_in_folder(&path),
             Command::OpenUrl(url) => {
                 if url.starts_with("https://") || url.starts_with("http://") {

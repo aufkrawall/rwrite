@@ -16,6 +16,7 @@
 | `src/text/` | Text buffer, undo, encodings, search. No user interface |
 | `src/syntax/` | Highlighting and folding, `languages.txt` |
 | `src/editor/` | Cursors, commands, layout and painting of the text area |
+| `src/markup/` | Reads Markdown and HTML into a list of blocks, and writes Markdown. No user interface |
 | `src/ui/` | Theme, icons, controls, menus, fonts |
 | `src/app/` | The program: tabs, files, recovery, bars, dialogs, settings page. `bench.rs` runs all of it in tests, without a window |
 | `src/platform/` | Window, dialogs, clipboard, printing. `win/` has all unsafe code, `unix.rs` has none |

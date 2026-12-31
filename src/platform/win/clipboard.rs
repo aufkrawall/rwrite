@@ -6,12 +6,14 @@ use windows::Win32::{
     Foundation::{GlobalFree, HANDLE, HGLOBAL},
     System::{
         DataExchange::{
-            CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
+            CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard,
+            RegisterClipboardFormatW, SetClipboardData,
         },
         Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
         Ole::CF_UNICODETEXT,
     },
 };
+use windows::core::w;
 
 /// The clipboard is open as long as this exists.
 struct Open;
@@ -37,26 +39,46 @@ impl Drop for Open {
     }
 }
 
-pub fn text() -> Option<String> {
+fn data(format: u32) -> Option<Vec<u8>> {
     let _open = Open::new()?;
     // SAFETY: the memory belongs to the clipboard and stays valid while it is open. `GlobalSize`
     // tells how much there is, so nothing behind it is read, even without a zero at the end.
-    let text = unsafe {
-        let memory = HGLOBAL(GetClipboardData(u32::from(CF_UNICODETEXT.0)).ok()?.0);
-        let start = GlobalLock(memory).cast::<u16>();
+    unsafe {
+        let memory = HGLOBAL(GetClipboardData(format).ok()?.0);
+        let start = GlobalLock(memory).cast::<u8>();
         if start.is_null() {
             return None;
         }
-        let units = std::slice::from_raw_parts(start, GlobalSize(memory) / 2);
-        let length = units
-            .iter()
-            .position(|unit| *unit == 0)
-            .unwrap_or(units.len());
-        let text = String::from_utf16_lossy(&units[..length]);
+        let bytes = std::slice::from_raw_parts(start, GlobalSize(memory)).to_vec();
         let _ = GlobalUnlock(memory);
-        text
-    };
-    Some(text)
+        Some(bytes)
+    }
+}
+
+pub fn text() -> Option<String> {
+    let bytes = data(u32::from(CF_UNICODETEXT.0))?;
+    let units = bytes.as_chunks::<2>().0.iter();
+    let units = units.map(|pair| u16::from_le_bytes(*pair));
+    let units: Vec<u16> = units.take_while(|unit| *unit != 0).collect();
+    Some(String::from_utf16_lossy(&units))
+}
+
+/// The copied part of a website or a document.
+pub fn html() -> Option<String> {
+    // SAFETY: no preconditions. The same name always gives the same number.
+    let format = unsafe { RegisterClipboardFormatW(w!("HTML Format")) };
+    crate::markup::html::from_clipboard(&data(format)?)
+}
+
+/// Run by `tools/clipboard.py`, which gives it a clipboard of its own.
+#[cfg(test)]
+#[test]
+fn html_of_another_program_is_read() {
+    if let Ok(expected) = std::env::var("RWRITE_CLIPBOARD") {
+        // Without its content, which could be that of the user if the tool does not work.
+        assert!(html().as_ref() == Some(&expected), "HTML");
+        assert!(text() == Some(expected), "text");
+    }
 }
 
 pub fn set_text(text: &str) {

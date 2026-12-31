@@ -31,6 +31,7 @@ use crate::{
     actions::{Action, Shortcut},
     editor::{Extras, Look},
     i18n::{self, fill, text},
+    markup,
     platform::{self, Command, Event, OpenRequest, PrintJob, Program, SystemTheme},
     settings::{self, EditorFont, Memory, Mode, NewTabs, Settings, UiLanguage},
     syntax::Languages,
@@ -1234,6 +1235,7 @@ impl App {
             }
             Action::Cut
             | Action::Paste
+            | Action::PasteMarkdown
             | Action::DuplicateLines
             | Action::DeleteLines
             | Action::MoveLinesUp
@@ -1350,6 +1352,7 @@ impl App {
                 editor.cut();
             }
             Action::Paste => self.commands.push(Command::Paste),
+            Action::PasteMarkdown => self.commands.push(Command::ReadFormatted),
             Action::Find => self.open_find(false),
             Action::Replace => self.open_find(true),
             Action::FindNext => self.find_next(false),
@@ -1414,6 +1417,25 @@ impl App {
         }
     }
 
+    fn paste_markdown(&mut self, html: Option<&str>) {
+        let text = html.map(|html| markup::write::markdown(&markup::html::read(html)));
+        let Some(text) = text.filter(|text| !text.is_empty()) else {
+            // The text that everything else would get.
+            self.commands.push(Command::Paste);
+            return;
+        };
+        if self.tab().editor.read_only {
+            return;
+        }
+        let was_unused = self.tab().is_unused();
+        self.completion = None;
+        self.tab_mut().editor.paste(text.trim_end(), false);
+        if was_unused && self.tab().language.is_none() {
+            self.tab_mut().language = Some("Markdown".to_owned());
+            self.update_language(self.active);
+        }
+    }
+
     fn quit(&mut self) {
         let tabs = self.tabs.iter().map(|tab| tab.id).collect();
         self.close_tabs(tabs, true);
@@ -1453,6 +1475,7 @@ impl App {
                             | Action::Cut
                             | Action::Copy
                             | Action::Paste
+                            | Action::PasteMarkdown
                     );
                     let is_clipboard = is_clipboard_key(shortcut);
                     if is_text && in_field || is_clipboard {
@@ -1684,6 +1707,7 @@ impl Program for App {
                 }
             }
             Event::SaveCancelled => self.closing = None,
+            Event::Formatted(html) => self.paste_markdown(html.as_deref()),
             Event::Focused(focused) => {
                 if self.focused != focused {
                     self.focused = focused;

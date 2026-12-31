@@ -332,6 +332,7 @@ pub fn action(action: Action) -> &'static str {
         Cut => ("Cu&t", "&Ausschneiden"),
         Copy => ("&Copy", "&Kopieren"),
         Paste => ("&Paste", "&Einfügen"),
+        PasteMarkdown => ("Paste as &Markdown", "Als &Markdown einfügen"),
         SelectAll => ("Select &all", "Alle&s auswählen"),
         Find => ("&Find…", "Suc&hen …"),
         Replace => ("R&eplace…", "Erset&zen …"),

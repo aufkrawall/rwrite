@@ -41,6 +41,7 @@ rWrite is made for Windows 11 x64. There are no Linux packages yet, but it compi
 | Ctrl+Shift+D, Ctrl+Shift+K | Duplicate or delete lines |
 | Ctrl+/ (Ctrl+# on German keyboards) | Comment on and off |
 | Ctrl+Tab, Ctrl+Shift+T | Next tab, reopen a closed tab |
+| Ctrl+Shift+V | Paste what was copied from a website or a chat as Markdown |
 | Middle click on a tab, or beside the tabs | Close it, or reopen a closed tab |
 | Ctrl+, | Settings, with all shortcuts |
 

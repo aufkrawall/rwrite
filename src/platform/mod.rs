@@ -44,6 +44,8 @@ pub enum Event {
     /// The user has closed the dialog for saving.
     SaveCancelled,
     Focused(bool),
+    /// The HTML on the clipboard, or `None` if there is only text.
+    Formatted(Option<String>),
 }
 
 /// A file, and where the cursor should go: line and column, starting with 1.
@@ -90,6 +92,8 @@ pub enum Command {
     Print(PrintJob),
     /// Sends the text of the clipboard to what has the keyboard.
     Paste,
+    /// Asks for [`Event::Formatted`].
+    ReadFormatted,
     ShowInFolder(PathBuf),
     OpenUrl(String),
     /// Starts another process with its own window.

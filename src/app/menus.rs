@@ -223,7 +223,13 @@ impl App {
         let texts = text();
         let mut menu = self.list(&[Action::Undo, Action::Redo]);
         menu.push(Entry::Separator);
-        menu.extend(self.list(&[Action::Cut, Action::Copy, Action::Paste, Action::SelectAll]));
+        menu.extend(self.list(&[
+            Action::Cut,
+            Action::Copy,
+            Action::Paste,
+            Action::PasteMarkdown,
+            Action::SelectAll,
+        ]));
         menu.push(Entry::Separator);
         menu.extend(self.list(&[
             Action::Find,
@@ -417,7 +423,13 @@ impl App {
         }
         menu.extend(self.list(&[Action::Undo, Action::Redo]));
         menu.push(Entry::Separator);
-        menu.extend(self.list(&[Action::Cut, Action::Copy, Action::Paste, Action::SelectAll]));
+        menu.extend(self.list(&[
+            Action::Cut,
+            Action::Copy,
+            Action::Paste,
+            Action::PasteMarkdown,
+            Action::SelectAll,
+        ]));
         menu.push(Entry::Separator);
         menu.extend(self.list(&[Action::ToggleComment, Action::ToggleBookmark]));
         menu

@@ -650,6 +650,7 @@ fn execute(command: Command) {
                 });
             }
         }
+        Command::ReadFormatted => answer(Event::Formatted(clipboard::html())),
         Command::ShowInFolder(path) => system::show_in_folder(&path),
         Command::OpenUrl(url) => system::open_url(&url),
         Command::NewWindow(files) => instance::start_another(&files),

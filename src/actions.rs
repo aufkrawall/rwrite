@@ -43,6 +43,7 @@ actions! {
     Cut "cut" "Ctrl+X Shift+Delete"
     Copy "copy" "Ctrl+C Ctrl+Insert"
     Paste "paste" "Ctrl+V Shift+Insert"
+    PasteMarkdown "paste-as-markdown" "Ctrl+Shift+V"
     SelectAll "select-all" "Ctrl+A"
     Find "find" "Ctrl+F"
     Replace "replace" "Ctrl+H Ctrl+R"

@@ -789,6 +789,50 @@ mod tests {
     }
 
     #[test]
+    fn formatted_text_is_pasted_as_markdown() {
+        use crate::platform::Event;
+        let mut bench = bench();
+        let wants = |bench: &mut Bench, wanted: fn(&Command) -> bool| {
+            let found = bench.commands.iter().any(wanted);
+            bench.commands.clear();
+            found
+        };
+        bench.run(Action::PasteMarkdown);
+        assert!(wants(&mut bench, |c| matches!(c, Command::ReadFormatted)));
+        let html = "<h2>A</h2><ul><li>b <b>c</b></li></ul>".to_owned();
+        bench.app.event(Event::Formatted(Some(html)));
+        bench.settle();
+        assert_eq!(bench.content(), "## A\n\n- b **c**");
+        let language = |bench: &Bench| bench.app.tab().editor.language().map(|l| l.name.clone());
+        assert_eq!(language(&bench).as_deref(), Some("Markdown"));
+        bench.run(Action::Undo);
+        assert_eq!(bench.content(), "");
+
+        // Without formatted text, the usual one is asked for.
+        for html in [None, Some("<p></p>".to_owned())] {
+            bench.app.event(Event::Formatted(html));
+            bench.frame(Vec::new());
+            assert!(wants(&mut bench, |c| matches!(c, Command::Paste)));
+        }
+
+        // A text keeps its language, and a protected one stays as it is.
+        bench.run(Action::New);
+        bench.text("a");
+        bench
+            .app
+            .event(Event::Formatted(Some("<i>b</i>".to_owned())));
+        assert_eq!(
+            (bench.content(), language(&bench)),
+            ("a*b*".to_owned(), None)
+        );
+        bench.app.tab_mut().editor.read_only = true;
+        bench
+            .app
+            .event(Event::Formatted(Some("<i>c</i>".to_owned())));
+        assert_eq!(bench.content(), "a*b*");
+    }
+
+    #[test]
     fn menus_with_the_keyboard() {
         let mut bench = bench();
         bench.app.event(crate::platform::Event::MenuKey);

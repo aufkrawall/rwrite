@@ -85,6 +85,7 @@ An [`.editorconfig`](https://editorconfig.org) file in the folder of a document 
 | `cut` | Ctrl+X, Shift+Delete |
 | `copy` | Ctrl+C, Ctrl+Insert |
 | `paste` | Ctrl+V, Shift+Insert |
+| `paste-as-markdown` | Ctrl+Shift+V |
 | `select-all` | Ctrl+A |
 | `find` | Ctrl+F |
 | `replace` | Ctrl+H, Ctrl+R |

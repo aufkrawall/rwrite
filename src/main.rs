@@ -11,6 +11,7 @@ mod actions;
 mod app;
 mod editor;
 mod i18n;
+mod markup;
 mod platform;
 mod settings;
 #[cfg(windows)]

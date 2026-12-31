@@ -4,7 +4,7 @@
 
 | Module | Blocks | Why |
 | --- | --- | --- |
-| `clipboard.rs` | 4 | Text on the clipboard |
+| `clipboard.rs` | 5 | Text and HTML on the clipboard |
 | `dialogs.rs` | 13 | Dialogs for files and printing, and the printing itself |
 | `install.rs` | 3 | Folders and shortcuts for the setup |
 | `instance.rs` | 4 | Passes files to the running program and brings it to the front |
@@ -14,6 +14,6 @@
 | `system.rs` | 21 | Theme, monitors, fonts, starting programs, replacing files |
 | `window.rs` | 56 | Window class, messages, size, cursor, text input |
 
-133 in total on 2026-12-31. All of them call functions of Windows; none is there for speed. `keyboard.rs`, `shell.rs` and the whole Linux part have none.
+134 in total on 2026-12-31. All of them call functions of Windows; none is there for speed. `keyboard.rs`, `shell.rs` and the whole Linux part have none.
 
 Avoided on purpose: fonts are read by safe code instead of DirectWrite, the update check uses `curl.exe` from Windows instead of WinHTTP, and the setup deletes its running program through `cmd.exe`.

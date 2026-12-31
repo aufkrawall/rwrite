@@ -4,6 +4,7 @@
 
 ### New
 
+- **Paste as Markdown:** Ctrl+Shift+V keeps headings, lists, links, tables, quotes and code of what was copied from a website, a forum, a chatbot or a document, and writes them as Markdown. The usual paste still inserts only the text.
 - **Mica:** on Windows 11, the wallpaper shines softly through the title bar, the menu, the toolbar and the tabs. The text keeps its solid background. It can be switched off in the settings under "Appearance", and it follows the transparency effects of Windows.
 - **Brightness and contrast:** the background of the text can be brighter or darker, and its colors can have more or less contrast, both in percent in the settings under "Appearance". When the background changes, the colors adapt, so that the text stays as readable as before.
 - **Size of the toolbar:** its symbols can have 50 to 200 % of their former size, in the settings under "Appearance". They are now larger by default, at 125 %.
