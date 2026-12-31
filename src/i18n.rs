@@ -166,6 +166,10 @@ texts! {
     theme_dark: "Dark" | "Dunkel";
     colors: "Colors" | "Farben";
     colors_hint: "Colors of the text and its background" | "Farben des Textes und seines Hintergrunds";
+    brightness: "Brightness of the background" | "Helligkeit des Hintergrunds";
+    brightness_hint: "In percent, from 0 to 200. The text keeps its contrast" | "In Prozent, von 0 bis 200. Der Text behält seinen Kontrast";
+    contrast: "Contrast of the text" | "Kontrast des Textes";
+    contrast_hint: "In percent, from 50 to 200" | "In Prozent, von 50 bis 200";
     window_style: "Window style" | "Fensterstil";
     window_style_hint: "Where tabs and buttons are" | "Wo Tabs und Schaltflächen sind";
     style_classic: "Classic: title bar, menu and toolbar" | "Klassisch: Titelleiste, Menü und Symbolleiste";

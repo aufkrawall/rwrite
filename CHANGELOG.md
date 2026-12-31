@@ -4,6 +4,7 @@
 
 ### New
 
+- **Brightness and contrast:** the background of the text can be brighter or darker, and its colors can have more or less contrast, both in percent in the settings under "Appearance". When the background changes, the colors adapt, so that the text stays as readable as before.
 - **Size of the toolbar:** its symbols can have 50 to 200 % of their former size, in the settings under "Appearance". They are now larger by default, at 125 %.
 
 ### Improved

@@ -194,7 +194,7 @@ impl Start {
 
     pub fn window_options(&self) -> platform::WindowOptions {
         let dark = is_dark(&self.settings, &self.system);
-        let theme = Theme::new(&self.system, dark, self.settings.scheme);
+        let theme = Theme::new(&self.system, dark, self.settings.text_colors());
         platform::WindowOptions {
             kind: platform::WindowKind::Editor,
             placement: self.memory.placement,
@@ -222,7 +222,7 @@ impl App {
             memory,
             system,
         } = start;
-        let theme = Theme::new(&system, is_dark(&settings, &system), settings.scheme);
+        let theme = Theme::new(&system, is_dark(&settings, &system), settings.text_colors());
         let look = make_look(&settings, &memory, &theme, &system);
         let smoothing = system.smoothing;
         theme.apply(context, &system);
@@ -1173,7 +1173,7 @@ impl App {
 
     fn restyle(&mut self) {
         let dark = is_dark(&self.settings, &self.system);
-        self.theme = Theme::new(&self.system, dark, self.settings.scheme);
+        self.theme = Theme::new(&self.system, dark, self.settings.text_colors());
         if !self.focused {
             self.theme = self.theme.clone().without_focus();
         }

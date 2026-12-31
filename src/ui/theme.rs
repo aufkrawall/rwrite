@@ -194,14 +194,113 @@ fn mix(a: Color32, b: Color32, part: f32) -> Color32 {
 type Palette = [u32; 15];
 
 struct SchemeColors {
-    background: u32,
-    text: u32,
-    palette: Palette,
+    background: Color32,
+    text: Color32,
+    palette: [Color32; 15],
+    dark: bool,
+    /// Whether the user has changed the brightness or the contrast.
+    adjusted: Option<Adjusted>,
 }
 
-fn scheme_colors(scheme: Scheme, dark: bool) -> SchemeColors {
-    #[rustfmt::skip]
-    let (background, text, palette) = match (scheme, dark) {
+struct Adjusted {
+    /// The background that the colors of the scheme were made for.
+    original: Color32,
+    contrast: f32,
+}
+
+/// The colors of the text area as the user has chosen them. Both numbers are percentages, and 100
+/// leaves the scheme as it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextColors {
+    pub scheme: Scheme,
+    pub brightness: f32,
+    pub contrast: f32,
+}
+
+impl From<Scheme> for TextColors {
+    fn from(scheme: Scheme) -> Self {
+        Self {
+            scheme,
+            brightness: 100.0,
+            contrast: 100.0,
+        }
+    }
+}
+
+/// How far 0 or 200 % move the brightness of the background, as a part of the whole range. Moving
+/// it, unlike multiplying it, also works for black.
+const BRIGHTNESS_RANGE: f32 = 0.25;
+/// Text never has less contrast than this, unless the scheme itself does.
+const LEAST_CONTRAST: f32 = 2.0;
+
+fn brighter(color: Color32, percent: f32) -> Color32 {
+    let change = (percent / 100.0 - 1.0) * BRIGHTNESS_RANGE * 255.0;
+    let channel = |value: u8| (f32::from(value) + change).round().clamp(0.0, 255.0) as u8;
+    Color32::from_rgb(channel(color.r()), channel(color.g()), channel(color.b()))
+}
+
+impl SchemeColors {
+    fn new(colors: TextColors, dark: bool) -> Self {
+        let (background, text, palette) = scheme_colors(colors.scheme, dark);
+        let original = rgb(background);
+        let mut result = Self {
+            background: brighter(original, colors.brightness),
+            text: rgb(text),
+            palette: palette.map(rgb),
+            dark,
+            adjusted: (colors != colors.scheme.into()).then_some(Adjusted {
+                original,
+                contrast: colors.contrast / 100.0,
+            }),
+        };
+        result.text = result.adjust(result.text);
+        result.palette = result.palette.map(|color| result.adjust(color));
+        result
+    }
+
+    /// Gives a color the same contrast with the new background as it had with the original one,
+    /// times what the user wants. Black and white are the limits.
+    fn adjust(&self, color: Color32) -> Color32 {
+        let Some(adjusted) = &self.adjusted else {
+            return color;
+        };
+        // Below 1, the color would be on the wrong side of the background.
+        let ratio = |color: Color32, background: Color32| {
+            let (color, background) = (luminance(color) + 0.05, luminance(background) + 0.05);
+            if self.dark {
+                color / background
+            } else {
+                background / color
+            }
+        };
+        let before = ratio(color, adjusted.original);
+        let wanted = 1.0 + (before - 1.0) * adjusted.contrast;
+        let wanted = wanted.max(LEAST_CONTRAST.min(before));
+        let limit = rgb(if self.dark { 0xFFFFFF } else { 0x000000 });
+        let end = if ratio(color, self.background) < wanted {
+            limit
+        } else {
+            self.background
+        };
+        // The contrast changes evenly on the way to `end`, so halving the distance finds it.
+        let is_enough = |color| wanted <= ratio(color, self.background);
+        let (mut near, mut far) = (0.0, 1.0);
+        for _ in 0..10 {
+            let middle = (near + far) / 2.0;
+            if is_enough(mix(color, end, middle)) == (end == limit) {
+                far = middle;
+            } else {
+                near = middle;
+            }
+        }
+        mix(color, end, if end == limit { far } else { near })
+    }
+}
+
+/// Background, text and the other colors.
+#[rustfmt::skip]
+fn scheme_colors(scheme: Scheme, dark: bool) -> (u32, u32, Palette) {
+    match (scheme, dark) {
         (Scheme::Standard, true) => (0x272727, 0xFFFFFF, [
             0x9CC79C, 0xF5BA9A, 0xF7DA9C, 0xCBE6BD, 0x8ACBFF, 0x78E2CD, 0xF0F0BC, 0x9ADAFA,
             0xDDB0E8, 0xC2E4FC, 0xB4E0FF, 0x8ACBFF, 0x9AD2FF, 0xE8C3A5, 0x80C8FF,
@@ -234,21 +333,16 @@ fn scheme_colors(scheme: Scheme, dark: bool) -> SchemeColors {
             0x226B22, 0x8F1D00, 0x8A4B00, 0x00533A, 0x003C9E, 0x005B6E, 0x5E4300, 0x004A8C,
             0x6F1385, 0x103C70, 0x004A8C, 0x003C9E, 0x003C9E, 0x73340A, 0x0050B0,
         ]),
-    };
-    SchemeColors {
-        background,
-        text,
-        palette,
     }
 }
 
 impl Theme {
-    pub fn new(system: &SystemTheme, dark: bool, scheme: Scheme) -> Self {
+    pub fn new(system: &SystemTheme, dark: bool, colors: impl Into<TextColors>) -> Self {
         if let Some(colors) = system.high_contrast {
             return Self::high_contrast(colors);
         }
-        let colors = scheme_colors(scheme, dark);
-        let content = rgb(colors.background);
+        let colors = SchemeColors::new(colors.into(), dark);
+        let content = colors.background;
         let accent = accent_for(system.accent, system.dark, dark);
         let mut theme = if dark {
             Self {
@@ -558,8 +652,7 @@ fn accent_for(accent: Color32, system_is_dark: bool, dark: bool) -> Color32 {
 }
 
 fn editor_colors(colors: &SchemeColors, dark: bool, accent: Color32) -> EditorColors {
-    let background = rgb(colors.background);
-    let text = rgb(colors.text);
+    let (background, text) = (colors.background, colors.text);
     let [
         comment,
         string,
@@ -576,12 +669,14 @@ fn editor_colors(colors: &SchemeColors, dark: bool, accent: Color32) -> EditorCo
         heading,
         code,
         link,
-    ] = colors.palette.map(rgb);
+    ] = colors.palette;
     let (added, removed, warning, error) = if dark {
         (0x8CCB8C, 0xF09A9A, 0xF0CB6C, 0xFF8A8A)
     } else {
         (0x1F7A1F, 0xB3261E, 0x8A5A00, 0xB3261E)
     };
+    let [added, removed, warning, error] =
+        [added, removed, warning, error].map(|color| colors.adjust(rgb(color)));
     EditorColors {
         text,
         gutter: mix(background, text, 0.42),
@@ -624,10 +719,10 @@ fn editor_colors(colors: &SchemeColors, dark: bool, accent: Color32) -> EditorCo
             (Style::Emphasis, text),
             (Style::Code, code),
             (Style::Link, link),
-            (Style::Added, rgb(added)),
-            (Style::Removed, rgb(removed)),
-            (Style::Warning, rgb(warning)),
-            (Style::Error, rgb(error)),
+            (Style::Added, added),
+            (Style::Removed, removed),
+            (Style::Warning, warning),
+            (Style::Error, error),
         ]
         .into(),
     }
@@ -665,6 +760,94 @@ mod tests {
                 assert_eq!(text.text_gamma < 1.5, dark);
             }
         }
+    }
+
+    fn system(dark: bool) -> SystemTheme {
+        SystemTheme {
+            dark,
+            high_contrast: None,
+            accent: rgb(if dark { 0x60CDFF } else { 0x005FB8 }),
+            text_scale: 1.0,
+            animations: true,
+            caret_blink: None,
+            smoothing: TextSmoothing::default(),
+        }
+    }
+
+    #[test]
+    fn brightness_and_contrast_do_not_get_in_each_others_way() {
+        for (dark, scheme) in [false, true]
+            .into_iter()
+            .flat_map(|dark| Scheme::ALL.map(|scheme| (dark, scheme)))
+        {
+            let theme = |brightness, contrast| {
+                let colors = TextColors {
+                    scheme,
+                    brightness,
+                    contrast,
+                };
+                Theme::new(&system(dark), dark, colors)
+            };
+            let what = format!("{scheme:?}, dark {dark}");
+            let usual = theme(100.0, 100.0);
+            let same = Theme::new(&system(dark), dark, scheme);
+            assert_eq!(usual.content, same.content);
+            assert_eq!(usual.editor.styles, same.editor.styles);
+
+            // The colors, with their contrast.
+            let all = |theme: &Theme| {
+                let mut all: Vec<_> = theme.editor.styles.iter().collect();
+                all.sort_by_key(|(style, _)| **style as u8);
+                let styles = all.into_iter().map(|(_, color)| *color);
+                std::iter::once(theme.editor.text)
+                    .chain(styles)
+                    .map(|color| (color, contrast(color, theme.content)))
+                    .collect::<Vec<_>>()
+            };
+            let limit = if dark { Color32::WHITE } else { Color32::BLACK };
+            for brightness in [0.0, 50.0, 150.0, 200.0] {
+                let changed = theme(brightness, 100.0);
+                let is_brighter = luminance(usual.content) < luminance(changed.content);
+                let is_limit = [Color32::BLACK, Color32::WHITE].contains(&usual.content);
+                assert!(is_brighter == (100.0 < brightness) || is_limit, "{what}");
+                for ((_, before), (color, after)) in all(&usual).into_iter().zip(all(&changed)) {
+                    let is_kept = (after / before - 1.0).abs() < 0.06;
+                    assert!(
+                        is_kept || color == limit && after < before,
+                        "{what}, brightness {brightness}: {before} to {after}, {color:?}"
+                    );
+                }
+            }
+            for brightness in [0.0, 100.0, 200.0] {
+                let steps = [50.0, 100.0, 150.0, 200.0].map(|c| all(&theme(brightness, c)));
+                for pair in steps.windows(2) {
+                    for ((_, less), (color, more)) in pair[0].iter().zip(&pair[1]) {
+                        assert!(less < more || *color == limit, "{what}: {less} to {more}");
+                        assert!(1.9 < *less, "{what}: {less} cannot be read");
+                    }
+                }
+            }
+        }
+        // The user has chosen the colors of high contrast for all programs.
+        let mut system = system(true);
+        system.high_contrast = Some(crate::platform::HighContrast {
+            background: Color32::BLACK,
+            text: Color32::YELLOW,
+            selection: Color32::BLUE,
+            selected_text: Color32::WHITE,
+            disabled: Color32::GREEN,
+            link: Color32::RED,
+        });
+        let colors = TextColors {
+            scheme: Scheme::Standard,
+            brightness: 200.0,
+            contrast: 50.0,
+        };
+        let theme = Theme::new(&system, true, colors);
+        assert_eq!(
+            (theme.content, theme.editor.text),
+            (Color32::BLACK, Color32::YELLOW)
+        );
     }
 
     /// Text must stay readable in every scheme, whatever accent color the user has.

@@ -455,6 +455,27 @@ impl Cards<'_> {
             settings.scheme = scheme
         });
         self.dropdown(ui, texts.colors, texts.colors_hint, entries);
+        // Windows' high contrast has colors of its own.
+        if self.app.system.high_contrast.is_none() {
+            self.number(
+                ui,
+                texts.brightness,
+                texts.brightness_hint,
+                0.0..=200.0,
+                10.0,
+                |s| s.background_brightness,
+                |s, value| s.background_brightness = value.round(),
+            );
+            self.number(
+                ui,
+                texts.contrast,
+                texts.contrast_hint,
+                50.0..=200.0,
+                10.0,
+                |s| s.text_contrast,
+                |s, value| s.text_contrast = value.round(),
+            );
+        }
         let styles = [
             (false, texts.style_classic.to_owned()),
             (true, texts.style_compact.to_owned()),

@@ -14,7 +14,7 @@ use crate::{
     actions::{Action, Shortcuts},
     platform::{self, FontFile, Placement},
     text::encoding::{Encoding, LineEnding},
-    ui::theme::Scheme,
+    ui::theme::{Scheme, TextColors},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -226,6 +226,9 @@ settings! {
     ui_language: UiLanguage = UiLanguage::System, "language";
     mode: Mode = Mode::System, "theme";
     scheme: Scheme = Scheme::Standard, "colors";
+    /// In percent of what the colors have.
+    background_brightness: f32 = 100.0, "background-brightness";
+    text_contrast: f32 = 100.0, "text-contrast";
     /// Tabs in the title bar.
     compact: bool = false, "compact";
     toolbar: bool = true, "toolbar";
@@ -364,12 +367,22 @@ impl Settings {
             }
         }
         settings.font_size = settings.font_size.clamp(5.0, 72.0);
+        settings.background_brightness = settings.background_brightness.clamp(0.0, 200.0);
+        settings.text_contrast = settings.text_contrast.clamp(50.0, 200.0);
         settings.toolbar_size = settings.toolbar_size.clamp(50.0, 200.0);
         settings.line_spacing = settings.line_spacing.clamp(0.8, 3.0);
         settings.tab_width = settings.tab_width.clamp(1, 16);
         settings.indent_width = settings.indent_width.clamp(1, 16);
         settings.ruler = settings.ruler.min(1000);
         settings
+    }
+
+    pub fn text_colors(&self) -> TextColors {
+        TextColors {
+            scheme: self.scheme,
+            brightness: self.background_brightness,
+            contrast: self.text_contrast,
+        }
     }
 
     fn to_text(&self) -> String {
@@ -505,6 +518,8 @@ mod tests {
             }),
             font_size: 12.5,
             toolbar_size: 80.0,
+            background_brightness: 130.0,
+            text_contrast: 90.0,
             wrap: false,
             new_tabs: NewTabs::End,
             toolbar_buttons: vec![Some(Action::Save), None, Some(Action::Undo)],
