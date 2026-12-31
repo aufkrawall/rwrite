@@ -529,6 +529,9 @@ impl App {
         if editor.read_only && tab.loading.is_none() {
             segments.push((Segment::ReadOnly, texts.read_only.to_owned()));
         }
+        if tab.reader.is_some() {
+            segments.push((Segment::Preview, texts.preview.to_owned()));
+        }
 
         let mut right = rect.max.x - 6.0;
         let mut clicked = None;
@@ -607,6 +610,7 @@ impl App {
                 Segment::Language => self.language_menu(),
                 Segment::Zoom => return self.run(ui, Action::ZoomReset),
                 Segment::ReadOnly => return self.run(ui, Action::ReadOnly),
+                Segment::Preview => return self.run(ui, Action::Preview),
                 Segment::Overwrite => {
                     self.tab_mut().editor.overwrite = false;
                     return;
@@ -645,6 +649,7 @@ enum Segment {
     Language,
     Overwrite,
     ReadOnly,
+    Preview,
 }
 
 /// Cuts a text off with dots at the end if it is too long.

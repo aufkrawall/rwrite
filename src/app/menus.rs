@@ -98,6 +98,7 @@ pub fn action_icon(action: Action) -> Option<Icon> {
         Action::ToggleWrap => Icon::Wrap,
         Action::ToggleLineNumbers => Icon::Numbers,
         Action::ToggleWhitespace => Icon::Whitespace,
+        Action::Preview => Icon::Preview,
         Action::ZoomIn => Icon::ZoomIn,
         Action::ZoomOut => Icon::ZoomOut,
         Action::FullScreen => Icon::FullScreen,
@@ -137,6 +138,7 @@ const TOOLBAR_ACTIONS: &[Option<Action>] = &[
     Some(Action::ToggleWrap),
     Some(Action::ToggleLineNumbers),
     Some(Action::ToggleWhitespace),
+    Some(Action::Preview),
     Some(Action::ZoomIn),
     Some(Action::ZoomOut),
     Some(Action::SpellCheck),
@@ -154,7 +156,7 @@ impl App {
             .enabled(self.is_enabled(action))
     }
 
-    fn list(&self, actions: &[Action]) -> Menu {
+    pub(super) fn list(&self, actions: &[Action]) -> Menu {
         actions.iter().map(|action| self.entry(*action)).collect()
     }
 
@@ -286,6 +288,8 @@ impl App {
             Action::ToggleLineNumbers,
             Action::ToggleWhitespace,
         ]);
+        menu.push(Entry::Separator);
+        menu.push(self.entry(Action::Preview));
         menu.push(Entry::Separator);
         let folding = [Action::ToggleFold, Action::FoldAll, Action::UnfoldAll];
         menu.push(Entry::menu(texts.folding, self.list(&folding)));

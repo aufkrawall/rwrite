@@ -456,7 +456,10 @@ fn shell_open(target: &str, parameters: Option<&str>) {
 
 /// Only for web addresses, so that a text cannot start a program.
 pub fn open_url(url: &str) {
-    if url.starts_with("https://") || url.starts_with("http://") {
+    if ["https://", "http://", "mailto:"]
+        .iter()
+        .any(|s| url.starts_with(s))
+    {
         shell_open(url, None);
     }
 }

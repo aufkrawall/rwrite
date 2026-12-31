@@ -32,6 +32,12 @@ The program gets `Event`s from the shell and gives `Command`s back, which run af
 
 `src/editor/minimap.rs` draws the whole text into one texture. Rules that keep typing and starting fast: nothing in the frame that shows new text, afterwards at most about 3 ms per frame for the colors and 3 ms for the picture, and nothing at all once it is up to date. Long texts are sampled, one line per pixel. With word wrap, the number of rows per line is an estimate from its length, because the real layout of all lines is too slow. On 2026-12-30, before the first rule, a letter took 6 to 10 ms instead of 2.3 ms in the test bench. The text that appears beside it under the mouse (`Editor::paint_preview`) uses the rows of the editor and only draws them smaller.
 
+## The preview of Markdown and HTML
+
+`src/app/reader.rs` lays out the blocks from `src/markup/` once per width, size and version of the text, and then only draws what is visible. On 2026-12-31, in the test bench, a text of 200 KB opened in 36 ms and followed a resize in 16 ms; with 1 MB, the most it takes, it was 144 and 75 ms. Actions that change the text are off while it is shown, and actions that show a place in the text close it (`needs_text`).
+
+`write::markdown` reads each line again after writing it. If the marks do not give the same styles, such as for a word that is only partly bold, it uses elements of HTML instead. `python tools/clipboard.py` checks the clipboard with one of its own, so that of the user stays as it is.
+
 ## The look without the focus
 
 `Theme::without_focus` derives the pale colors, and `App::restyle` uses them for everything, so controls need no code of their own. The title bar of Windows does not get paler by itself, because the program sets the color of its text.

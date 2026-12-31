@@ -246,6 +246,9 @@ texts! {
     setup_working: "Installing…" | "Wird installiert …";
     setup_done: "rWrite is installed." | "rWrite ist installiert.";
     setup_start: "Start rWrite" | "rWrite starten";
+    preview: "Preview" | "Vorschau";
+    preview_too_large: "The text is too long for the preview" | "Der Text ist zu lang für die Vorschau";
+    link_leads_nowhere: "This link leads to no file" | "Dieser Link führt zu keiner Datei";
     file_types: "Offer rWrite for text files" | "rWrite für Textdateien anbieten";
     file_types_hint: "In “Open with” and “Default apps” of Windows" | "In „Öffnen mit“ und „Standard-Apps“ von Windows";
     file_types_hint_all: "In “Open with” and “Default apps” of Windows, for all users. Needs administrator rights" | "In „Öffnen mit“ und „Standard-Apps“ von Windows, für alle Benutzer. Benötigt Administratorrechte";
@@ -384,6 +387,7 @@ pub fn action(action: Action) -> &'static str {
         ToggleWrap => ("&Word wrap", "Zeilen&umbruch"),
         ToggleLineNumbers => ("&Line numbers", "Zeilen&nummern"),
         ToggleWhitespace => ("Spaces and &tabs", "&Leerzeichen und Tabulatoren"),
+        Preview => ("P&review", "V&orschau"),
         ZoomIn => ("Zoom &in", "Ver&größern"),
         ZoomOut => ("Zoom &out", "Ver&kleinern"),
         ZoomReset => ("&Reset", "&Zurücksetzen"),

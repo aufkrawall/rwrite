@@ -128,6 +128,7 @@ An [`.editorconfig`](https://editorconfig.org) file in the folder of a document 
 | `word-wrap` | Alt+Z |
 | `line-numbers` |  |
 | `whitespace` |  |
+| `preview` | Ctrl+Shift+P |
 | `zoom-in` | Ctrl+Plus |
 | `zoom-out` | Ctrl+Minus |
 | `zoom-reset` | Ctrl+0 |

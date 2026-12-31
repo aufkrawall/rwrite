@@ -10,6 +10,7 @@ mod files;
 mod find;
 mod menus;
 mod preferences;
+mod reader;
 mod spelling;
 mod store;
 mod tab;
@@ -1211,9 +1212,13 @@ impl App {
         let tab = self.tab();
         let editor = &tab.editor;
         let has_path = tab.path.is_some();
+        // Nothing changes while it cannot be seen.
+        let read_only = editor.read_only || tab.reader.is_some();
         match action {
-            Action::Undo => editor.document.can_undo() && !editor.read_only,
-            Action::Redo => editor.document.can_redo() && !editor.read_only,
+            Action::Undo => editor.document.can_undo() && !read_only,
+            Action::Redo => editor.document.can_redo() && !read_only,
+            Action::Preview => self.has_preview(),
+            Action::Copy => tab.reader.as_ref().is_none_or(|r| r.has_selection()),
             Action::Save => {
                 // Nothing to write, and writing could still change line endings.
                 let is_same = editor.read_only && !tab.is_modified() && tab.stamp.is_some();
@@ -1231,7 +1236,7 @@ impl App {
                 editor.has_bookmarks()
             }
             Action::ToggleComment => {
-                !editor.read_only && editor.language().is_some_and(|l| l.has_comments())
+                !read_only && editor.language().is_some_and(|l| l.has_comments())
             }
             Action::Cut
             | Action::Paste
@@ -1254,7 +1259,7 @@ impl App {
             | Action::TabsToSpaces
             | Action::SpacesToTabs
             | Action::InsertDateTime
-            | Action::CompleteWord => !editor.read_only,
+            | Action::CompleteWord => !read_only,
             _ => true,
         }
     }
@@ -1271,13 +1276,15 @@ impl App {
             Action::AlwaysOnTop => self.on_top,
             Action::ReadOnly => self.tab().editor.read_only,
             Action::SpellCheck => self.settings.spelling,
+            Action::Preview => self.tab().reader.is_some(),
             _ => false,
         }
     }
 
     fn run(&mut self, ui: &Ui, action: Action) {
         if !self.is_enabled(action) {
-            if action == Action::ToggleComment && !self.tab().editor.read_only {
+            let can_change = !self.tab().editor.read_only && self.tab().reader.is_none();
+            if action == Action::ToggleComment && can_change {
                 // The keys give no other sign that this is not possible.
                 self.show_message(text().no_comments);
             }
@@ -1286,6 +1293,16 @@ impl App {
         self.focus_editor = true;
         self.completion = None;
         let active = self.active;
+        if needs_text(action) {
+            self.tab_mut().reader = None;
+        }
+        if let Some(reader) = &mut self.tab_mut().reader {
+            match action {
+                Action::SelectAll => return reader.select_all(),
+                Action::Copy => return ui.ctx().copy_text(reader.selected_text()),
+                _ => {}
+            }
+        }
         match action {
             Action::New => {
                 self.new_tab();
@@ -1401,6 +1418,7 @@ impl App {
                 let editor = &mut self.tab_mut().editor;
                 editor.read_only = !editor.read_only;
             }
+            Action::Preview => self.toggle_preview(),
             Action::SpellCheck => self.change_settings(|s| s.spelling = !s.spelling),
             Action::Statistics => self.open_statistics(),
             Action::Settings => {
@@ -1424,7 +1442,7 @@ impl App {
             self.commands.push(Command::Paste);
             return;
         };
-        if self.tab().editor.read_only {
+        if !self.is_enabled(Action::PasteMarkdown) {
             return;
         }
         let was_unused = self.tab().is_unused();
@@ -1527,6 +1545,10 @@ impl App {
                 .max_rect(rect),
         );
         let ui = &mut ui;
+        if self.tab().reader.is_some() {
+            self.reader_ui(ui, rect);
+            return;
+        }
         self.completion_keys(ui);
         let version = self.tab().editor.document.version();
         let cursor = self.tab().editor.primary().head;
@@ -1586,6 +1608,30 @@ fn is_clipboard_key(shortcut: Shortcut) -> bool {
         Key::Insert | Key::Delete => shift && !ctrl,
         _ => false,
     }
+}
+
+/// Actions that show a place in the text, so that the preview has to go.
+fn needs_text(action: Action) -> bool {
+    use Action::*;
+    matches!(
+        action,
+        Find | Replace
+            | FindNext
+            | FindPrevious
+            | GoToLine
+            | AddNextOccurrence
+            | SelectOccurrences
+            | AddCaretAbove
+            | AddCaretBelow
+            | SelectLine
+            | GoToBracket
+            | ToggleBookmark
+            | NextBookmark
+            | PreviousBookmark
+            | ToggleFold
+            | FoldAll
+            | UnfoldAll
+    )
 }
 
 /// Names of files on Windows do not care about upper and lower case.

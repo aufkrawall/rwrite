@@ -280,6 +280,15 @@ fn pictures() {
         );
         bench.save(&folder, &format!("{name}-empty"));
 
+        let mut bench = Bench::with_size(base(mode), Vec2::new(860.0, 900.0), 1.5);
+        bench.open(&sample.with_file_name("preview.md"));
+        bench.run(Action::Preview);
+        bench.settle();
+        bench.save(&folder, &format!("{name}-markdown"));
+        bench.run(Action::SelectAll);
+        bench.settle();
+        bench.save(&folder, &format!("{name}-markdown-selected"));
+
         let mut bench = start(Settings {
             wrap: false,
             ..base(mode)
@@ -789,6 +798,130 @@ mod tests {
     }
 
     #[test]
+    fn the_preview_shows_selects_and_follows_links() {
+        let folder = Temp::new("preview");
+        folder.file("other file.md", "other");
+        let text = format!(
+            "# Title\n\nsome *text*\n\n- [x] done\n- open\n\n| a | b |\n|---|---|\n| c | d |\n\n\
+             [web](https://example.org/a)\n\n[file](other%20file.md)\n\n[none](//host/share/x.md)\n\n\
+             [end](#the-end)\n\n{}## The end\n\nlast",
+            "word\n\n".repeat(100)
+        );
+        let file = folder.file("a.md", &text);
+        let mut bench = bench();
+        bench.open(&file);
+        let before = bench.pixels.clone();
+        bench.run(Action::Preview);
+        bench.settle();
+        assert!(bench.pixels != before);
+
+        // Nothing changes the text while it cannot be seen.
+        bench.text("x");
+        bench.frame(vec![Event::Paste("y".to_owned())]);
+        bench.key(Key::Backspace, Modifiers::NONE);
+        for action in [Action::Paste, Action::PasteMarkdown, Action::SortLines] {
+            assert!(!bench.app.is_enabled(action), "{action:?}");
+        }
+        assert_eq!(bench.content(), text);
+        assert!(!bench.app.is_enabled(Action::Copy), "nothing is selected");
+
+        let reader = |bench: &Bench| bench.app.tab().reader.is_some();
+        bench.run(Action::SelectAll);
+        let selected = bench
+            .app
+            .tab()
+            .reader
+            .as_ref()
+            .expect("open")
+            .selected_text();
+        let start = "Title\n\nsome text\n\n[x] done\n• open\n\na\tb\nc\td\n\nweb\n\nfile\n\n";
+        assert!(selected.starts_with(start), "{selected}");
+        assert!(selected.ends_with("word\n\nThe end\n\nlast"));
+
+        // Links. The page begins at the left edge of the text area plus its margin.
+        let click = |bench: &mut Bench, name: &str| {
+            let place = bench.app.tab().reader.as_ref().expect("open").find(name);
+            let place = place.expect("on the page");
+            let top = crate::ui::theme::MENU_BAR + toolbar_height(bench) + 5.0;
+            let left = {
+                let view = 900.0 - crate::ui::scroll::SCROLL_BAR;
+                let margin = (view * 0.05f32).clamp(12.0, 48.0);
+                let width = (view - 2.0 * margin).min(860.0);
+                ((view - width) / 2.0).max(margin)
+            };
+            bench.commands.clear();
+            bench.click(left + place.x, top + place.y);
+        };
+        click(&mut bench, "web");
+        let opens =
+            |c: &Command| matches!(c, Command::OpenUrl(url) if url == "https://example.org/a");
+        assert!(bench.commands.iter().any(opens));
+        click(&mut bench, "none");
+        assert!(bench.commands.is_empty() && bench.app.tabs.len() == 1);
+        let last = |bench: &Bench| {
+            bench
+                .app
+                .tab()
+                .reader
+                .as_ref()
+                .expect("open")
+                .find("last")
+                .expect("there")
+                .y
+        };
+        assert!(1000.0 < last(&bench));
+        click(&mut bench, "end");
+        assert!((0.0..600.0).contains(&last(&bench)), "{}", last(&bench));
+        bench.key(Key::Home, Modifiers::NONE);
+        assert!(1000.0 < last(&bench));
+        bench.key(Key::End, Modifiers::NONE);
+        assert!((0.0..600.0).contains(&last(&bench)));
+        bench.key(Key::Home, Modifiers::NONE);
+        click(&mut bench, "file");
+        bench.settle();
+        assert_eq!((bench.content().as_str(), reader(&bench)), ("other", false));
+
+        // The other tab still has its preview. Looking for something shows the text.
+        bench.run(Action::PreviousTab);
+        assert!(reader(&bench));
+        bench.run(Action::Find);
+        assert!(!reader(&bench) && bench.app.find.is_open());
+        bench.key(Key::Escape, Modifiers::NONE);
+        bench.run(Action::Preview);
+        assert!(reader(&bench));
+        bench.settle();
+        bench.key(Key::Escape, Modifiers::NONE);
+        assert!(!reader(&bench));
+        bench.text("x");
+        assert!(
+            bench.content().starts_with('x'),
+            "the text has the keyboard again"
+        );
+    }
+
+    #[test]
+    fn the_preview_reads_html_but_no_programs() {
+        let folder = Temp::new("preview-html");
+        let mut bench = bench();
+        bench.open(&folder.file("a.html", "<h1>A</h1><p>b<br>c</p><script>d</script>"));
+        bench.run(Action::Preview);
+        bench.run(Action::SelectAll);
+        let selected = bench
+            .app
+            .tab()
+            .reader
+            .as_ref()
+            .map(|reader| reader.selected_text());
+        assert_eq!(selected.as_deref(), Some("A\n\nb\nc"));
+        bench.open(&folder.file("a.rs", "# no heading"));
+        assert!(!bench.app.is_enabled(Action::Preview));
+        bench.run(Action::New);
+        bench.text(&"long ".repeat(300_000));
+        bench.run(Action::Preview);
+        assert!(bench.app.tab().reader.is_none() && bench.app.message.is_some());
+    }
+
+    #[test]
     fn formatted_text_is_pasted_as_markdown() {
         use crate::platform::Event;
         let mut bench = bench();
@@ -936,6 +1069,9 @@ mod tests {
                 let mut bench = Bench::with_size(settings, Vec2::new(width, height), 1.0);
                 bench.text("text\ntext");
                 bench.run(Action::New);
+                bench.text("# a\n\n> - b\n\n| c | d |\n|---|---|\n| e | f |\n\n```\ng\n```");
+                bench.run(Action::Preview);
+                bench.settle();
                 bench.run(Action::Replace);
                 bench
                     .app

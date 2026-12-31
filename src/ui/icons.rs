@@ -58,6 +58,7 @@ pub enum Icon {
     Pen,
     Keyboard,
     Window,
+    Preview,
 }
 
 struct Grid<'a> {
@@ -486,6 +487,12 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, size: f32, color: Color3
                 g.dot((x, 6.3), 0.7);
             }
             g.line(&[(5.0, 9.7), (11.0, 9.7)]);
+        }
+        Icon::Preview => {
+            // An eye.
+            g.arc((8.0, 14.0), 9.2, -PI * 0.785, -PI * 0.215);
+            g.arc((8.0, 2.0), 9.2, PI * 0.215, PI * 0.785);
+            g.circle((8.0, 8.0), 2.0);
         }
         Icon::Window => {
             g.rect((1.5, 2.5), (14.5, 13.5), 1.5);

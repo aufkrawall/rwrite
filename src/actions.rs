@@ -86,6 +86,7 @@ actions! {
     ToggleWrap "word-wrap" "Alt+Z"
     ToggleLineNumbers "line-numbers" ""
     ToggleWhitespace "whitespace" ""
+    Preview "preview" "Ctrl+Shift+P"
     ZoomIn "zoom-in" "Ctrl+Plus"
     ZoomOut "zoom-out" "Ctrl+Minus"
     ZoomReset "zoom-reset" "Ctrl+0"

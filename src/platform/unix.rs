@@ -631,7 +631,10 @@ impl Shell {
             }),
             Command::ShowInFolder(path) => show_in_folder(&path),
             Command::OpenUrl(url) => {
-                if url.starts_with("https://") || url.starts_with("http://") {
+                if ["https://", "http://", "mailto:"]
+                    .iter()
+                    .any(|s| url.starts_with(s))
+                {
                     start("xdg-open", &[OsStr::new(&url)]);
                 }
             }

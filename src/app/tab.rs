@@ -5,6 +5,7 @@ use std::{path::PathBuf, sync::Arc, time::Instant};
 use super::{
     editorconfig::Rules,
     files::{Expected, SaveRequest, Stamp},
+    reader::Reader,
     store::SavedTab,
 };
 use crate::{
@@ -53,6 +54,8 @@ pub enum Notice {
 pub struct Tab {
     pub id: u64,
     pub editor: Editor,
+    /// The preview, while it is there instead of the text.
+    pub reader: Option<Box<Reader>>,
     pub path: Option<PathBuf>,
     /// For the name of a text without a file.
     pub number: usize,
@@ -81,6 +84,7 @@ impl Tab {
         let mut tab = Self {
             id,
             editor: Editor::new("".into()),
+            reader: None,
             path: None,
             number,
             encoding: settings.new_encoding,

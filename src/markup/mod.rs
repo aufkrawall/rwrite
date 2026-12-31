@@ -4,7 +4,6 @@
 //! them as Markdown, and the preview draws them.
 
 pub mod html;
-#[cfg_attr(not(test), expect(dead_code, reason = "the preview will read files"))]
 pub mod markdown;
 pub mod write;
 
